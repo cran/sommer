@@ -33,8 +33,72 @@ ai_reml_direct_sp2 <- function(X, ZI, Zind, AiI, y0, H, useH, residualBlockI, re
     .Call(`_sommer_ai_reml_direct_sp2`, X, ZI, Zind, AiI, y0, H, useH, residualBlockI, residualIndexI, nIters, tolParConvLL, tolParConvNorm, tolParInv, covStructI, weightEmInf, weightInf, verbose, computePev, reml, responsePrepared, preparedMean, preparedSd, preparedIntercept)
 }
 
+direct_mmes_vcov_factor_cpp <- function(inputs, denseMemoryMB) {
+    .Call(`_sommer_direct_mmes_vcov_factor_cpp`, inputs, denseMemoryMB)
+}
+
+direct_mmes_vcov_solve_cpp <- function(factor, D, priorOnly = FALSE) {
+    .Call(`_sommer_direct_mmes_vcov_solve_cpp`, factor, D, priorOnly)
+}
+
 fixed_design_basis_cpp <- function(fixedDesign) {
     .Call(`_sommer_fixed_design_basis_cpp`, fixedDesign)
+}
+
+sommer_laplace_glmm_eval <- function(fixedDesign, randomDesign, randomPrecision, response, offset, fixedEffects, modeStart, family, logDetPrecision, maxModeIterations = 100L, tolerance = 1e-8, backend = "random", memoryMB = 1000) {
+    .Call(`_sommer_sommer_laplace_glmm_eval`, fixedDesign, randomDesign, randomPrecision, response, offset, fixedEffects, modeStart, family, logDetPrecision, maxModeIterations, tolerance, backend, memoryMB)
+}
+
+sommer_laplace_objective_create <- function(fixedDesign, randomDesign, response, offset, family, descriptors, relationships, memoryMB = 1000, familySpecs = NULL, familyIndex = NULL, trials = NULL, residualModel = NULL, backend = "random", warmStart = "off", trace = "panels", blocks = "off") {
+    .Call(`_sommer_sommer_laplace_objective_create`, fixedDesign, randomDesign, response, offset, family, descriptors, relationships, memoryMB, familySpecs, familyIndex, trials, residualModel, backend, warmStart, trace, blocks)
+}
+
+sommer_laplace_objective_eval <- function(context, parameters, maxModeIterations = 100L, tolerance = 1e-8, gradient = TRUE) {
+    .Call(`_sommer_sommer_laplace_objective_eval`, context, parameters, maxModeIterations, tolerance, gradient)
+}
+
+sommer_laplace_objective_solve <- function(context, rhs) {
+    .Call(`_sommer_sommer_laplace_objective_solve`, context, rhs)
+}
+
+sommer_glmm_family_eval <- function(response, predictor, familySpecs, familyIndex, trials, residualModel = NULL, memoryMB = 1000) {
+    .Call(`_sommer_sommer_glmm_family_eval`, response, predictor, familySpecs, familyIndex, trials, residualModel, memoryMB)
+}
+
+sommer_glmm_residual_covariance <- function(residualModel, memoryMB = 1000) {
+    .Call(`_sommer_sommer_glmm_residual_covariance`, residualModel, memoryMB)
+}
+
+sommer_multinomial_family_eval <- function(response, predictor, direction, denseMemoryMB = 1000.0) {
+    .Call(`_sommer_sommer_multinomial_family_eval`, response, predictor, direction, denseMemoryMB)
+}
+
+sommer_multinomial_mode_create <- function(response, randomDesign, randomPrecision, dimension, denseMemoryMB = 1000.0, backend = "random", warmStart = "off", trace = "panels", blocks = "off") {
+    .Call(`_sommer_sommer_multinomial_mode_create`, response, randomDesign, randomPrecision, dimension, denseMemoryMB, backend, warmStart, trace, blocks)
+}
+
+sommer_multinomial_mode_eval <- function(pointer, fixedPredictor, modeStart, maxModeIterations = 100L, tolerance = 1e-8) {
+    .Call(`_sommer_sommer_multinomial_mode_eval`, pointer, fixedPredictor, modeStart, maxModeIterations, tolerance)
+}
+
+sommer_multinomial_laplace_eval <- function(pointer, fixedPredictor, randomPrecision, fixedDesign, precisionDerivatives, modeStart, maxModeIterations = 100L, tolerance = 1e-8, gradient = TRUE) {
+    .Call(`_sommer_sommer_multinomial_laplace_eval`, pointer, fixedPredictor, randomPrecision, fixedDesign, precisionDerivatives, modeStart, maxModeIterations, tolerance, gradient)
+}
+
+sommer_multinomial_objective_create <- function(response, fixedDesign, randomDesign, offset, descriptors, relationships, denseMemoryMB = 1000.0, backend = "random", warmStart = "off", trace = "panels", blocks = "off") {
+    .Call(`_sommer_sommer_multinomial_objective_create`, response, fixedDesign, randomDesign, offset, descriptors, relationships, denseMemoryMB, backend, warmStart, trace, blocks)
+}
+
+sommer_multinomial_objective_eval <- function(pointer, parameters, maxModeIterations = 100L, tolerance = 1e-8, gradient = TRUE) {
+    .Call(`_sommer_sommer_multinomial_objective_eval`, pointer, parameters, maxModeIterations, tolerance, gradient)
+}
+
+sommer_multinomial_objective_solve <- function(pointer, rhs) {
+    .Call(`_sommer_sommer_multinomial_objective_solve`, pointer, rhs)
+}
+
+sommer_glmm_path_plan <- function(estimator, maximumLikelihood, ordinal, nominal, mixture, independentResiduals, gaussianResiduals = FALSE) {
+    .Call(`_sommer_sommer_glmm_path_plan`, estimator, maximumLikelihood, ordinal, nominal, mixture, independentResiduals, gaussianResiduals)
 }
 
 mme_gpu_runtime_status <- function() {
@@ -57,6 +121,62 @@ mmes_vcov_solve_cpp <- function(pointer, Dmat) {
     .Call(`_sommer_mmes_vcov_solve_cpp`, pointer, Dmat)
 }
 
+sommer_nonlinear_curve_eval <- function(curve, input, parameters, gradient = TRUE) {
+    .Call(`_sommer_sommer_nonlinear_curve_eval`, curve, input, parameters, gradient)
+}
+
+sommer_nonlinear_gaussian_create <- function(fixed, random, response, offset, input, curve, descriptors, relationships, memoryMB = 1000) {
+    .Call(`_sommer_sommer_nonlinear_gaussian_create`, fixed, random, response, offset, input, curve, descriptors, relationships, memoryMB)
+}
+
+sommer_nonlinear_gaussian_eval <- function(context, parameters, gradient = TRUE) {
+    .Call(`_sommer_sommer_nonlinear_gaussian_eval`, context, parameters, gradient)
+}
+
+sommer_nonlinear_curve_derivatives <- function(curve, input, parameters) {
+    .Call(`_sommer_sommer_nonlinear_curve_derivatives`, curve, input, parameters)
+}
+
+sommer_nonlinear_laplace_create <- function(fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, memoryMB = 1000, maxIters = 100L, scoreTol = 1e-8, stepTol = 1e-8) {
+    .Call(`_sommer_sommer_nonlinear_laplace_create`, fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, memoryMB, maxIters, scoreTol, stepTol)
+}
+
+sommer_nonlinear_laplace_eval <- function(context, parameters, gradient = TRUE) {
+    .Call(`_sommer_sommer_nonlinear_laplace_eval`, context, parameters, gradient)
+}
+
+sommer_nonlinear_conditional_eval <- function(context, parameters, mode) {
+    .Call(`_sommer_sommer_nonlinear_conditional_eval`, context, parameters, mode)
+}
+
+sommer_nonlinear_curve_random_eval <- function(curve, input, parameters, coordinate, deviations) {
+    .Call(`_sommer_sommer_nonlinear_curve_random_eval`, curve, input, parameters, coordinate, deviations)
+}
+
+sommer_nonlinear_sparse_admission <- function(design, precision, curvature, memoryMB = 1000) {
+    .Call(`_sommer_sommer_nonlinear_sparse_admission`, design, precision, curvature, memoryMB)
+}
+
+sommer_nonlinear_coordinate_map <- function(random, descriptors, relationships, memoryMB = 1000) {
+    .Call(`_sommer_sommer_nonlinear_coordinate_map`, random, descriptors, relationships, memoryMB)
+}
+
+sommer_nonlinear_family_create <- function(fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, specifications, index, trials, memoryMB = 1000, maxIters = 100L, scoreTol = 1e-8, stepTol = 1e-8, coordinateMap = NULL) {
+    .Call(`_sommer_sommer_nonlinear_family_create`, fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, specifications, index, trials, memoryMB, maxIters, scoreTol, stepTol, coordinateMap)
+}
+
+sommer_nonlinear_curve_joint_eval <- function(curve, input, parameters, deviations) {
+    .Call(`_sommer_sommer_nonlinear_curve_joint_eval`, curve, input, parameters, deviations)
+}
+
+sommer_nonlinear_family_eval <- function(context, parameters, gradient = TRUE) {
+    .Call(`_sommer_sommer_nonlinear_family_eval`, context, parameters, gradient)
+}
+
+sommer_nonlinear_family_conditional <- function(context, parameters, mode) {
+    .Call(`_sommer_sommer_nonlinear_family_conditional`, context, parameters, mode)
+}
+
 mme_pcg_solve <- function(design, y, nFixed, termStart, termLevels, AiI, lambdaI, residualCovStruct, residualPar, residualBlock, residualIndex, weights, tol, maxIter, denseFixedMax, maxResidualBlock, start, verbose) {
     .Call(`_sommer_mme_pcg_solve`, design, y, nFixed, termStart, termLevels, AiI, lambdaI, residualCovStruct, residualPar, residualBlock, residualIndex, weights, tol, maxIter, denseFixedMax, maxResidualBlock, start, verbose)
 }
@@ -65,8 +185,20 @@ amat <- function(Xo, vanraden, minMAF) {
     .Call(`_sommer_amat`, Xo, vanraden, minMAF)
 }
 
+amat_asv <- function(W) {
+    .Call(`_sommer_amat_asv`, W)
+}
+
+amat_shrink <- function(W, normalization) {
+    .Call(`_sommer_amat_shrink`, W, normalization)
+}
+
 dmat <- function(Xo, nishio, minMAF) {
     .Call(`_sommer_dmat`, Xo, nishio, minMAF)
+}
+
+dmat_dosage <- function(X, nishio, minMAF, ploidy) {
+    .Call(`_sommer_dmat_dosage`, X, nishio, minMAF, ploidy)
 }
 
 emat <- function(X1, X2) {
@@ -75,6 +207,10 @@ emat <- function(X1, X2) {
 
 emat_genotypes <- function(Xo, nishio, type, minMAF) {
     .Call(`_sommer_emat_genotypes`, Xo, nishio, type, minMAF)
+}
+
+emat_dosage <- function(X, nishio, type, minMAF, ploidy) {
+    .Call(`_sommer_emat_dosage`, X, nishio, type, minMAF, ploidy)
 }
 
 hmat <- function(A, G22, index, tolparinv, tau, omega) {

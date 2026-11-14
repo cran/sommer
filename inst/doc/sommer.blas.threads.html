@@ -142,7 +142,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Installing and configuring BLAS thread control</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <h1 id="what-the-error-means">What the error means</h1>
@@ -169,22 +169,22 @@ R’s BLAS library. No separate CHOLMOD installation is needed for
 <h1 id="identify-the-r-installation-and-blas">Identify the R installation and BLAS</h1>
 <p>Run these commands in the same R session that you use to fit the model:</p>
 <pre><code class="language-r">R.version.string
-#&gt; [1] &quot;R version 4.2.2 (2022-10-31)&quot;
+#&gt; [1] &quot;R version 4.4.3 (2025-02-28)&quot;
 R.home()
-#&gt; [1] &quot;/cvmfs/biogrid-software.rnd.seeds.basf.net/tools/eb/x86_64/generic/software/breeding_R_dev/4.2.2-foss-2022b/lib64/R&quot;
+#&gt; [1] &quot;/Library/Frameworks/R.framework/Resources&quot;
 .libPaths()
-#&gt; [1] &quot;/gpfs/gssgpfs1/data/run/Tools/tmp/users/u10127375/RtmpDn9nMc/Rinst1797686d9f2287&quot;                                           
-#&gt; [2] &quot;/home/u10127375/R/x86_64-pc-linux-gnu-library/4.2&quot;                                                                          
-#&gt; [3] &quot;/cvmfs/biogrid-software.rnd.seeds.basf.net/tools/eb/x86_64/generic/software/breeding_R_dev/4.2.2-foss-2022b/lib64/R/library&quot;
+#&gt; [1] &quot;/private/var/folders/1k/7962dwb1349gfmcxsgrg9_l40000gn/T/RtmprYTBVx/Rinst12a37536a2636&quot;
+#&gt; [2] &quot;/Users/giovannycovarrubias/Library/R/arm64/4.4/library&quot;                                
+#&gt; [3] &quot;/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/library&quot;
 extSoftVersion()[&quot;BLAS&quot;]
-#&gt;                                                                                                                               BLAS 
-#&gt; &quot;/cvmfs/biogrid-software.rnd.seeds.basf.net/tools/eb/x86_64/generic/software/FlexiBLAS/3.2.1-GCC-12.2.0/lib64/libflexiblas.so.3.2&quot;
+#&gt;                                                                                BLAS 
+#&gt; &quot;/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRblas.0.dylib&quot;
 sessionInfo()[c(&quot;BLAS&quot;, &quot;LAPACK&quot;)]
 #&gt; $BLAS
-#&gt; [1] &quot;/cvmfs/biogrid-software.rnd.seeds.basf.net/tools/eb/x86_64/generic/software/FlexiBLAS/3.2.1-GCC-12.2.0/lib64/libflexiblas.so.3.2&quot;
+#&gt; [1] &quot;/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRblas.0.dylib&quot;
 #&gt; 
 #&gt; $LAPACK
-#&gt; [1] &quot;/cvmfs/biogrid-software.rnd.seeds.basf.net/tools/eb/x86_64/generic/software/FlexiBLAS/3.2.1-GCC-12.2.0/lib64/libflexiblas.so.3.2&quot;
+#&gt; [1] &quot;/Library/Frameworks/R.framework/Versions/4.4-arm64/Resources/lib/libRlapack.dylib&quot;
 </code></pre>
 <p>Look for <code>flexiblas</code>, <code>openblas</code>, or <code>mkl</code> in the BLAS path or description.
 On a cluster, a different R module, terminal, RStudio session, or batch job

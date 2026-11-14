@@ -141,7 +141,8 @@
 
 .mmes_prediction_memory <- function(object, predictionRows, fixedOnly, VarU,
                                     sed, pairwise, maxMemoryMB){
-  engineColumns <- nrow(object$C)
+  engineColumns <- if(identical(object$engine, "direct"))
+    nrow(object$directInference$X) + ncol(object$directInference$X) else nrow(object$C)
   covarianceCopies <- if(fixedOnly || !VarU) 3 else 10
   workspaceMB <- 8e-6 * (3 * engineColumns * predictionRows +
     (covarianceCopies + if(sed || !isFALSE(pairwise)) 4 else 0) * predictionRows^2)
@@ -325,11 +326,617 @@
        randomTerms=predictionRules$term[activeRandom])
 }
 
+.laplace_nominal_prediction_design <- function(object, newdata,
+                                               includeRandom=TRUE, population=FALSE){
+  if(is.null(newdata)){
+    return(list(fixed=object$fixedDesign, random=if(includeRandom)
+      object$randomDesign else Matrix::Matrix(0,
+        nrow=nrow(object$randomDesign), ncol=ncol(object$randomDesign),
+        sparse=TRUE), offset=as.numeric(object$offset), n=object$nobs,
+      rowNames=rownames(object$category.probabilities)))
+  }
+  if(!is.data.frame(newdata) || !nrow(newdata)){
+    stop("Nominal prediction newdata must be a nonempty data frame.",
+      call.=FALSE)
+  }
+  frame <- stats::model.frame(object$fixedTerms, data=newdata,
+    na.action=stats::na.pass, xlev=object$fixedXlevels)
+  if(nrow(frame) != nrow(newdata)){
+    stop("Nominal prediction formula and newdata must describe the same rows.",
+      call.=FALSE)
+  }
+  basis <- stats::model.matrix(object$fixedTerms, data=frame,
+    contrasts.arg=object$contrasts)
+  coefficientNames <- unique(
+    object$nominalPreparation$nominal$fixed$coefficientMap$coefficient)
+  if(!setequal(colnames(basis), coefficientNames)){
+    stop("Nominal prediction fixed-effect design differs from the fitted design.",
+      call.=FALSE)
+  }
+  basis <- basis[, coefficientNames, drop=FALSE]
+  offset <- stats::model.offset(frame)
+  if(is.null(offset)) offset <- rep(0, nrow(frame))
+  if(length(offset) != nrow(frame) || any(!is.finite(offset))){
+    stop("Nominal prediction offsets must be finite for every new-data row.",
+      call.=FALSE)
+  }
+  fixed <- Matrix::kronecker(
+    Matrix::Diagonal(length(object$nominal$predictorLevels)),
+    Matrix::Matrix(basis, sparse=TRUE))
+  colnames(fixed) <- colnames(object$fixedDesign)
+  rowNames <- rownames(newdata)
+  if(is.null(rowNames)) rowNames <- as.character(seq_len(nrow(newdata)))
+  if(!includeRandom){
+    random <- Matrix::Matrix(0, nrow=nrow(fixed),
+      ncol=ncol(object$randomDesign), sparse=TRUE)
+  }else{
+    predictionData <- newdata
+    for(variable in names(object$randomFactorLevels)){
+      if(!variable %in% names(predictionData)) next
+      observedLevels <- unique(as.character(predictionData[[variable]]))
+      observedLevels <- observedLevels[!is.na(observedLevels)]
+      unseenLevels <- setdiff(observedLevels,
+        object$randomFactorLevels[[variable]])
+      if(length(unseenLevels)){
+        if(population){
+          .laplace_population_new_levels(object,variable)
+          values <- as.character(predictionData[[variable]])
+          values[values %in% unseenLevels] <- object$randomFactorLevels[[variable]][1L]
+          predictionData[[variable]] <- values
+        }else{
+          stop("Conditional nominal prediction encountered unseen random-effect level(s) for '",
+            variable, "': ", paste(unseenLevels, collapse=", "),
+            ". Use re.form=NA for a zero-random-effect prediction.",
+            call.=FALSE)
+        }
+      }
+      predictionData[[variable]] <- factor(predictionData[[variable]],
+        levels=object$randomFactorLevels[[variable]])
+    }
+    stacked <- predictionData[rep(seq_len(nrow(predictionData)),
+      length(object$nominal$predictorLevels)), , drop=FALSE]
+    stacked$.nominalCategory <- factor(rep(
+      object$nominal$predictorLevels, each=nrow(predictionData)),
+      levels=object$nominal$predictorLevels)
+    responseName <- ".sommer_nominal_prediction_response"
+    while(responseName %in% names(stacked)){
+      responseName <- paste0(responseName, "_")
+    }
+    stacked[[responseName]] <- 1
+    predictionFormula <- object$fixedFormula
+    predictionFormula[[2L]] <- as.name(responseName)
+    prepared <- .mmes_prepare_model(predictionFormula,
+      object$randomFormula, NULL, stacked, stats::gaussian(),
+      object$predictionSettings$naMethodY,
+      object$predictionSettings$mmesArgs)
+    if(!all(prepared$obsInfo$included) ||
+       length(prepared$Z) != length(object$randomBlockColumns)){
+      stop("Nominal random-effect prediction could not construct a complete design for every category and row.",
+        call.=FALSE)
+    }
+    blocks <- lapply(seq_along(prepared$Z), function(termIndex){
+      block <- prepared$Z[[termIndex]]
+      fittedColumns <- object$randomBlockColumns[[termIndex]]
+      if(is.null(fittedColumns) || is.null(colnames(block))){
+        if(ncol(block) != object$randomDesignBlockWidths[termIndex]){
+          stop("Nominal prediction random-effect dimensions differ from the fitted model.",
+            call.=FALSE)
+        }
+        return(block)
+      }
+      positions <- match(colnames(block), fittedColumns)
+      entries <- Matrix::summary(block)
+      if(anyNA(positions[entries$j])){
+        stop("Nominal prediction encountered a random-effect design column absent from the fitted model.",
+          call.=FALSE)
+      }
+      Matrix::sparseMatrix(i=entries$i,
+        j=positions[entries$j], x=entries$x,
+        dims=c(nrow(block), length(fittedColumns)),
+        dimnames=list(rownames(block), fittedColumns))
+    })
+    random <- Matrix::Matrix(do.call(cbind, blocks), sparse=TRUE)
+  }
+  list(fixed=fixed, random=random, offset=rep(offset,
+    length(object$nominal$predictorLevels)), n=nrow(newdata),
+    rowNames=rowNames)
+}
+
 "predict.mmes" <- function(object, Dtable=NULL, D, levels=NULL, sed=FALSE,
                            pairwise=FALSE, adjust="none", df=Inf,
                            PEV=TRUE, VarU=TRUE, observed=FALSE,
-                           maxMemoryMB=NULL, ...){
+                           maxMemoryMB=NULL, target=NULL, ...){
+  if(!is.null(target) && !inherits(object,"mmes.glmm.laplace"))
+    stop("target currently applies to likelihood and nonlinear predictions; use the existing D/classify interface for Gaussian/PQL mixed models.",
+      call.=FALSE)
+  if(inherits(object, "mmes.glmm.laplace")){
+    scope <- .mmes_blas_scope(object$control$execution$blasThreads)
+    on.exit(scope$restore(),add=TRUE)
+    if(.laplace_is_categorical_mixed(object)){
+      if(!missing(Dtable) || !missing(D) || !missing(levels) ||
+         !missing(sed) || !missing(pairwise) || !missing(adjust) ||
+         !missing(df) || !missing(observed) || !missing(maxMemoryMB) ||
+         (!missing(PEV) && !identical(PEV, FALSE)) ||
+         (!missing(VarU) && !identical(VarU, FALSE))){
+        stop("Categorical familym() prediction does not support classify aggregation or Gaussian PEV/VarU flags; use post-fit se.fit/cov.fit or postPEV().",
+          call.=FALSE)
+      }
+      return(.laplace_mixed_predict(object,
+        .mmes_prediction_arguments(list(...),target)))
+    }
+    if(.laplace_is_nominal(object)){
+      if(!missing(Dtable) || !missing(D) || !missing(levels) ||
+         !missing(sed) || !missing(pairwise) || !missing(adjust) ||
+         !missing(df) || !missing(observed) || !missing(maxMemoryMB) ||
+         (!missing(PEV) && !identical(PEV, FALSE)) ||
+         (!missing(VarU) && !identical(VarU, FALSE))){
+        stop("Native multinomial predict() supports newdata, type, re.form, se.fit, cov.fit, uncertainty, PEV=FALSE and VarU=FALSE; classify-table aggregation is not supported.",
+          call.=FALSE)
+      }
+      predictionArgs <- .mmes_prediction_arguments(list(...),target)
+      if(length(predictionArgs) && (is.null(names(predictionArgs)) ||
+         anyNA(names(predictionArgs)) || any(!nzchar(names(predictionArgs))) ||
+         anyDuplicated(names(predictionArgs)) ||
+         any(!names(predictionArgs) %in%
+           c("newdata", "type", "re.form", "se.fit", "cov.fit", "uncertainty")))){
+        stop("Unsupported multinomial prediction argument; use newdata, type, re.form, se.fit, cov.fit or uncertainty.",
+          call.=FALSE)
+      }
+      seFit <- if(is.null(predictionArgs$se.fit)) FALSE else
+        predictionArgs$se.fit
+      covFit <- if(is.null(predictionArgs$cov.fit)) FALSE else
+        predictionArgs$cov.fit
+      if(!is.logical(seFit) || length(seFit) != 1L || is.na(seFit) ||
+         !is.logical(covFit) || length(covFit) != 1L || is.na(covFit)){
+        stop("se.fit and cov.fit must each be a single TRUE/FALSE value.",
+          call.=FALSE)
+      }
+      if(covFit && !seFit){
+        stop("cov.fit=TRUE requires se.fit=TRUE.", call.=FALSE)
+      }
+      uncertaintyMode <- if(is.null(predictionArgs$uncertainty)) "conditional" else
+        match.arg(predictionArgs$uncertainty, c("conditional", "full"))
+      if(uncertaintyMode == "full" && !seFit){
+        stop("uncertainty='full' requires se.fit=TRUE.", call.=FALSE)
+      }
+      responseScale <- if(is.null(predictionArgs$type)) "response" else
+        match.arg(predictionArgs$type, c("response", "probabilities", "link"))
+      if(responseScale == "probabilities") responseScale <- "response"
+      randomForm <- predictionArgs$re.form
+      populationMarginal <- identical(randomForm, "population")
+      if(!is.null(randomForm) && !identical(randomForm, NA) &&
+         !populationMarginal){
+        stop("Native multinomial re.form must be NULL (conditional), NA (zero random effects), or 'population'.",
+          call.=FALSE)
+      }
+      if(populationMarginal){
+        if(responseScale == "link"){
+          stop("Native multinomial population prediction returns category probabilities, not averaged logits.",
+            call.=FALSE)
+        }
+        prediction <- .laplace_nominal_prediction_design(object,
+          predictionArgs$newdata, population=TRUE)
+        value <- .laplace_nominal_population_prediction(object,prediction)
+        if(!seFit) return(value)
+        return(.laplace_population_delta(object,value,function(local)
+          .laplace_nominal_population_prediction(local,prediction),covFit))
+      }
+      prediction <- .laplace_nominal_prediction_design(object,
+        predictionArgs$newdata, includeRandom=is.null(randomForm))
+      linearPredictors <- matrix(
+        as.numeric(prediction$fixed %*% object$b) +
+          as.numeric(prediction$random %*% object$randomMode) +
+          as.numeric(prediction$offset),
+        nrow=prediction$n, ncol=length(object$nominal$predictorLevels),
+        dimnames=list(prediction$rowNames, object$nominal$predictorLevels))
+      predicted <- if(responseScale == "link") linearPredictors else
+        .laplace_nominal_probabilities(linearPredictors, object$nominal)
+      if(!seFit) return(predicted)
+      jointDesign <- Matrix::cbind2(prediction$fixed, prediction$random)
+      uncertainty <- if(uncertaintyMode == "full")
+        .laplace_nominal_full_prediction_uncertainty(object, prediction) else
+        .mmes_laplace_prediction_uncertainty(object,
+          jointDesign, covariance=TRUE)
+      etaCovariance <- uncertainty$cov.fit
+      if(responseScale == "link"){
+        standardErrors <- matrix(uncertainty$se.fit,
+          nrow=prediction$n,
+          ncol=length(object$nominal$predictorLevels),
+          dimnames=dimnames(linearPredictors))
+        if(covFit){
+          labels <- paste(rep(colnames(linearPredictors), each=prediction$n),
+            rep(seq_len(prediction$n),
+              times=length(object$nominal$predictorLevels)), sep=":")
+          dimnames(etaCovariance) <- list(labels, labels)
+        }
+        result <- list(fit=predicted, se.fit=standardErrors)
+        if(covFit) result$cov.fit <- etaCovariance
+        return(result)
+      }
+      categoryCount <- length(object$nominal$levels)
+      predictorCount <- length(object$nominal$predictorLevels)
+      etaIndex <- matrix(seq_len(prediction$n * predictorCount),
+        nrow=prediction$n, ncol=predictorCount)
+      categoryIndex <- matrix(seq_len(prediction$n * categoryCount),
+        nrow=prediction$n, ncol=categoryCount)
+      derivativeRows <- integer()
+      derivativeColumns <- integer()
+      derivativeValues <- numeric()
+      for(category in seq_len(categoryCount)){
+        for(predictor in seq_len(predictorCount)){
+          isSame <- object$nominal$levels[category] ==
+            object$nominal$predictorLevels[predictor]
+          derivative <- predicted[, category] *
+            (as.numeric(isSame) - predicted[, match(
+              object$nominal$predictorLevels[predictor],
+              object$nominal$levels)])
+          if(object$nominal$levels[category] ==
+             object$nominal$reference){
+            derivative <- -predicted[, category] *
+              predicted[, match(object$nominal$predictorLevels[predictor],
+                object$nominal$levels)]
+          }
+          derivativeRows <- c(derivativeRows, categoryIndex[, category])
+          derivativeColumns <- c(derivativeColumns, etaIndex[, predictor])
+          derivativeValues <- c(derivativeValues, derivative)
+        }
+      }
+      probabilityJacobian <- Matrix::sparseMatrix(i=derivativeRows,
+        j=derivativeColumns, x=derivativeValues,
+        dims=c(prediction$n * categoryCount,
+          prediction$n * predictorCount))
+      denseMemoryMB <- object$laplacePostPEVSettings$denseMemoryMB
+      probabilityCovarianceBytes <- 24 * as.double(prediction$n *
+        categoryCount)^2
+      if(!is.finite(probabilityCovarianceBytes) ||
+         probabilityCovarianceBytes > denseMemoryMB * 1048576){
+        stop("Nominal probability covariance exceeds execution$denseMemoryMB; request fewer prediction rows or increase the memory budget.",
+          call.=FALSE)
+      }
+      probabilityCovariance <- probabilityJacobian %*% etaCovariance %*%
+        Matrix::t(probabilityJacobian)
+      probabilityCovariance <- as.matrix(probabilityCovariance)
+      probabilitySE <- matrix(sqrt(pmax(0, diag(probabilityCovariance))),
+        nrow=prediction$n, ncol=categoryCount,
+        dimnames=dimnames(predicted))
+      result <- list(fit=predicted, se.fit=probabilitySE)
+      if(covFit){
+        labels <- paste(rep(colnames(predicted), each=prediction$n),
+          rep(seq_len(prediction$n), categoryCount), sep=":")
+        dimnames(probabilityCovariance) <- list(labels, labels)
+        result$cov.fit <- probabilityCovariance
+      }
+      return(result)
+    }
+    if(!missing(Dtable) || !missing(D) || !missing(levels) ||
+       !missing(sed) || !missing(pairwise) || !missing(adjust) ||
+       !missing(df) || !missing(observed) || !missing(maxMemoryMB) ||
+       (!missing(PEV) && !identical(PEV, FALSE)) ||
+       (!missing(VarU) && !identical(VarU, FALSE))){
+      stop("Native Laplace predict() supports newdata, type, re.form, se.fit, cov.fit, PEV=FALSE and VarU=FALSE; aggregation and prediction uncertainty flags based on fitted PEV output are not implemented.",
+        call.=FALSE)
+    }
+    predictionArgs <- .mmes_prediction_arguments(list(...),target)
+    if(length(predictionArgs) && (is.null(names(predictionArgs)) ||
+       anyNA(names(predictionArgs)) || any(!nzchar(names(predictionArgs))) ||
+       anyDuplicated(names(predictionArgs)) ||
+       any(!names(predictionArgs) %in%
+         c("newdata", "type", "re.form", "se.fit", "cov.fit")))){
+      stop("Unsupported native Laplace prediction argument; use newdata, type, re.form, se.fit or cov.fit.",
+        call.=FALSE)
+    }
+    seFit <- if(is.null(predictionArgs$se.fit)) FALSE else
+      predictionArgs$se.fit
+    covFit <- if(is.null(predictionArgs$cov.fit)) FALSE else
+      predictionArgs$cov.fit
+    if(!is.logical(seFit) || length(seFit) != 1L || is.na(seFit) ||
+       !is.logical(covFit) || length(covFit) != 1L || is.na(covFit)){
+      stop("se.fit and cov.fit must each be a single TRUE/FALSE value.",
+        call.=FALSE)
+    }
+    if(covFit && !seFit){
+      stop("cov.fit=TRUE requires se.fit=TRUE.", call.=FALSE)
+    }
+    randomForm <- predictionArgs$re.form
+    populationMarginal <- identical(randomForm, "population")
+    if(!is.null(randomForm) && !identical(randomForm, NA) &&
+       !populationMarginal){
+      stop("Native Laplace re.form must be NULL (conditional), NA (zero random effects), or 'population'.",
+        call.=FALSE)
+    }
+    newdata <- predictionArgs$newdata
+    ordinalModel <- .laplace_is_ordinal(object)
+    responseScale <- if(is.null(predictionArgs$type)){
+      if(ordinalModel) "response" else "link"
+    }else match.arg(predictionArgs$type,
+      if(ordinalModel) c("link", "response", "probabilities", "mean") else c("link", "response"))
+    if(ordinalModel && responseScale == "probabilities") responseScale <- "response"
+    if(populationMarginal && !responseScale %in% c("response", "mean")){
+      stop("re.form='population' defines a response-scale marginal mean; type must be 'response'.",
+        call.=FALSE)
+    }
+    includeRandom <- is.null(randomForm)
+    needRandomDesign <- includeRandom || populationMarginal
+    populationVariance <- NULL
+    fixedPredictionDesign <- NULL
+    randomPredictionDesign <- NULL
+    populationPredictionDesign <- NULL
+    populationRelationships <- object$randomRelationships
+    populationWidths <- object$randomBlockWidths
+    predictionOffset <- NULL
+    if(is.null(newdata)){
+      fixedPredictionDesign <- object$fixedDesign
+      predictionOffset <- object$offset
+      linearPredictor <- object$offset +
+        as.numeric(object$fixedDesign %*% object$b)
+      if(includeRandom){
+        randomPredictionDesign <- object$randomDesign
+        linearPredictor <- linearPredictor +
+          as.numeric(object$randomDesign %*% object$randomMode)
+      }else{
+        randomPredictionDesign <- Matrix::Matrix(0,
+          nrow=nrow(object$fixedDesign), ncol=ncol(object$randomDesign),
+          sparse=TRUE)
+      }
+      if(populationMarginal){
+        populationPredictionDesign <- object$randomDesign
+        populationVariance <- .laplace_population_variance(
+          object$randomDesign, object$covStruct, object$randomRelationships,
+          object$randomBlockWidths,object$laplacePostPEVSettings$denseMemoryMB)
+      }
+    }else{
+      fixedTerms <- object$fixedTerms
+      predictionFrame <- stats::model.frame(fixedTerms, data=newdata,
+        na.action=stats::na.pass, xlev=object$fixedXlevels)
+      fixedDesign <- stats::model.matrix(fixedTerms, data=predictionFrame,
+        contrasts.arg=object$contrasts)
+      if(ncol(fixedDesign) != length(object$predictionColumns) ||
+         !setequal(colnames(fixedDesign), object$predictionColumns)){
+        stop("Prediction design differs from the fitted fixed-effects design.",
+          call.=FALSE)
+      }
+      fixedDesign <- fixedDesign[, object$predictionColumns, drop=FALSE]
+      if(ordinalModel) fixedDesign <- fixedDesign[, object$ordinal$columns, drop=FALSE]
+      fixedPredictionDesign <- Matrix::Matrix(fixedDesign, sparse=TRUE)
+      offset <- stats::model.offset(predictionFrame)
+      if(is.null(offset)) offset <- rep(0, nrow(fixedDesign))
+      predictionOffset <- offset
+      linearPredictor <- as.numeric(fixedDesign %*% object$b) + offset
+      if(needRandomDesign){
+        predictionData <- as.data.frame(newdata)
+        for(variable in names(object$randomFactorLevels)){
+          if(!variable %in% names(predictionData)) next
+          observedLevels <- unique(as.character(predictionData[[variable]]))
+          observedLevels <- observedLevels[!is.na(observedLevels)]
+          knownLevels <- object$randomFactorLevels[[variable]]
+          unseenLevels <- setdiff(observedLevels, knownLevels)
+          if(includeRandom && length(unseenLevels)){
+            stop("Conditional prediction encountered unseen random-effect level(s) for '",
+              variable, "': ", paste(unseenLevels, collapse=", "),
+              ". Use re.form=NA for a zero-random-effect mean or re.form='population' where the covariance structure supports integration.",
+              call.=FALSE)
+          }
+          if(populationMarginal && length(unseenLevels))
+            .laplace_population_new_levels(object,variable)
+          predictionLevels <- if(populationMarginal)
+            union(knownLevels, observedLevels) else knownLevels
+          predictionData[[variable]] <- factor(predictionData[[variable]],
+            levels=predictionLevels)
+        }
+        predictionCount <- nrow(predictionData)
+        requiredVariables <- intersect(unique(c(all.vars(object$fixedTerms),
+          all.vars(object$randomFormula))), names(predictionData))
+        scaffoldSource <- which(stats::complete.cases(
+          predictionData[, requiredVariables, drop=FALSE]))[1L]
+        if(is.na(scaffoldSource)){
+          stop("Conditional prediction needs at least one complete new-data row to construct the fitted random-effect basis.",
+            call.=FALSE)
+        }
+        scaffoldLevels <- c(object$randomFactorLevels,
+          object$fixedXlevels[setdiff(names(object$fixedXlevels),
+            names(object$randomFactorLevels))])
+        scaffoldRows <- lapply(names(scaffoldLevels), function(variable){
+          if(!variable %in% names(predictionData)) return(NULL)
+          knownLevels <- if(populationMarginal) union(
+            scaffoldLevels[[variable]],
+            unique(as.character(predictionData[[variable]]))) else
+            scaffoldLevels[[variable]]
+          presentLevels <- unique(as.character(predictionData[[variable]]))
+          missingLevels <- setdiff(knownLevels, presentLevels[!is.na(presentLevels)])
+          if(!length(missingLevels)) return(NULL)
+          rows <- predictionData[rep(scaffoldSource, length(missingLevels)),
+            , drop=FALSE]
+          rows[[variable]] <- factor(missingLevels, levels=knownLevels)
+          rows
+        })
+        scaffoldRows <- Filter(Negate(is.null), scaffoldRows)
+        if(length(scaffoldRows)){
+          scaffoldData <- do.call(rbind, scaffoldRows)
+          if(inherits(object$family, "sommer_familym") &&
+             !is.null(object$family$trials)){
+            scaffoldData[[object$family$trials]] <- 1
+          }
+          predictionData <- rbind(predictionData, scaffoldData)
+        }
+        responseName <- ".sommer_prediction_response"
+        while(responseName %in% names(predictionData)){
+          responseName <- paste0(responseName, "_")
+        }
+        predictionFamilyIndex <- if(inherits(object$family, "sommer_familym"))
+          .laplace_family_index(object$family, predictionData,
+            nrow(predictionData)) else rep(1L, nrow(predictionData))
+        if(anyNA(predictionFamilyIndex)){
+          stop("Conditional prediction requires a declared non-missing familym trait.",
+            call.=FALSE)
+        }
+        dummyResponse <- rep(1, nrow(predictionData))
+        for(familyPosition in seq_along(object$laplaceFamilies)){
+          if(object$familySpecifications[[familyPosition]]$family == "binomial"){
+            dummyResponse[predictionFamilyIndex == familyPosition] <- 0
+          }
+        }
+        predictionData[[responseName]] <- dummyResponse
+        if(!"units" %in% names(predictionData)){
+          predictionData$units <- seq_len(nrow(predictionData))
+        }
+        predictionFormula <- object$fixedFormula
+        predictionFormula[[2L]] <- as.name(responseName)
+        predictionSetup <- object$predictionSettings
+        preparationFamily <- predictionSetup$family
+        if(inherits(preparationFamily, "sommer_familym")){
+          preparationFamily$families <- lapply(preparationFamily$families,
+            function(family){ family$zero <- NULL; family })
+        }else preparationFamily$zero <- NULL
+        preparedPrediction <- .mmes_prepare_model(predictionFormula,
+          object$randomFormula, predictionSetup$rcov, predictionData,
+          preparationFamily, predictionSetup$naMethodY,
+          predictionSetup$mmesArgs, .ordinalPrepared=ordinalModel)
+        if(!all(preparedPrediction$obsInfo$included) ||
+           length(preparedPrediction$Z) != length(object$randomBlockColumns)){
+          stop("Random-effect prediction could not construct a complete design for every new-data row.",
+            call.=FALSE)
+        }
+        predictionBlocks <- lapply(preparedPrediction$Z, function(block)
+          block[seq_len(predictionCount), , drop=FALSE])
+        if(includeRandom){
+          alignedBlocks <- lapply(seq_along(predictionBlocks), function(termIndex){
+            block <- predictionBlocks[[termIndex]]
+            fittedColumns <- object$randomBlockColumns[[termIndex]]
+            newColumns <- colnames(block)
+            if(!is.null(fittedColumns) && !is.null(newColumns)){
+              fittedPositions <- match(newColumns, fittedColumns)
+              if(anyNA(fittedPositions)){
+                stop("Conditional prediction random-effect design for term ",
+                  termIndex, " differs from the fitted levels or covariance basis.",
+                  call.=FALSE)
+              }
+              sparseEntries <- Matrix::summary(
+                as(as(block, "generalMatrix"), "CsparseMatrix"))
+              block <- Matrix::sparseMatrix(
+                i=sparseEntries$i, j=fittedPositions[sparseEntries$j],
+                x=sparseEntries$x, dims=c(nrow(block), length(fittedColumns)),
+                dimnames=list(rownames(block), fittedColumns))
+            }else if(ncol(block) != object$randomDesignBlockWidths[termIndex]){
+              stop("Conditional prediction random-effect design dimensions differ from the fitted model.",
+                call.=FALSE)
+            }
+            block
+          })
+          randomDesign <- Matrix::Matrix(do.call(cbind, alignedBlocks), sparse=TRUE)
+          if(ncol(randomDesign) != length(object$randomMode)){
+            stop("Conditional prediction random-effect design does not match the fitted mode dimension.",
+              call.=FALSE)
+          }
+          randomPredictionDesign <- randomDesign
+          linearPredictor <- linearPredictor +
+            as.numeric(randomDesign %*% object$randomMode)
+        }else if(populationMarginal){
+          populationDesign <- Matrix::Matrix(do.call(cbind, predictionBlocks),
+            sparse=TRUE)
+          populationPredictionDesign <- populationDesign
+          predictionWidths <- vapply(seq_along(object$covStruct),
+            function(termIndex)
+              sum(vapply(predictionBlocks[
+                preparedPrediction$Zind == termIndex], ncol, integer(1))),
+            integer(1))
+          populationRelationships <- preparedPrediction$Ai[seq_along(predictionWidths)]
+          populationWidths <- predictionWidths
+          populationVariance <- .laplace_population_variance(populationDesign,
+            object$covStruct, preparedPrediction$Ai[seq_along(predictionWidths)],
+            predictionWidths,object$laplacePostPEVSettings$denseMemoryMB)
+        }
+      }
+      if(!includeRandom && !populationMarginal){
+        randomPredictionDesign <- Matrix::Matrix(0,
+          nrow=nrow(fixedPredictionDesign), ncol=ncol(object$randomDesign),
+          sparse=TRUE)
+      }
+    }
+    if(responseScale == "link" && !seFit) return(linearPredictor)
+    families <- if(is.null(object$laplaceFamilies)) list(object$family) else object$laplaceFamilies
+    if(responseScale == "response" || populationMarginal || seFit){
+      familyIndex <- if(inherits(object$family, "sommer_familym")){
+        if(is.null(newdata)) object$laplaceFamilyIndex else
+          .laplace_family_index(object$family, newdata, length(linearPredictor))
+      }else rep(1L, length(linearPredictor))
+      if(anyNA(familyIndex)){
+        stop("Response-scale prediction requires a declared non-missing familym trait.", call.=FALSE)
+      }
+    }else{
+      familyIndex <- rep(1L, length(linearPredictor))
+    }
+    predictionObject <- object
+    predictionObject$familySpecifications <- .laplace_prediction_specs(object, newdata, familyIndex)
+    families <- .laplace_update_families(families,
+      predictionObject$familySpecifications, familyIndex)
+    if(ordinalModel){
+      predicted <- .laplace_ordinal_output(object, linearPredictor, responseScale,
+        randomVariance=if(populationMarginal) populationVariance else NULL)
+    }else if(populationMarginal){
+      predicted <- .laplace_population_mean(predictionObject, linearPredictor,
+        familyIndex, populationVariance)
+    }else if(responseScale == "link"){
+      predicted <- linearPredictor
+    }else{
+      predicted <- .pql_apply(families, familyIndex, "linkinv",
+        linearPredictor)
+    }
+    if(!seFit) return(predicted)
+    if(ordinalModel){
+      uncertainty <- .mmes_laplace_zero_prediction_uncertainty(object,
+        fixedPredictionDesign, predictionOffset,
+        if(populationMarginal) populationPredictionDesign else randomPredictionDesign,
+        familyIndex, predictionObject$familySpecifications,
+        population=populationMarginal, conditional=includeRandom,
+        covariance=covFit, relationships=populationRelationships,
+        blockWidths=populationWidths, ordinalType=responseScale)
+      if(is.matrix(predicted)){
+        uncertainty$se.fit <- matrix(uncertainty$se.fit, nrow(predicted), ncol(predicted),
+          dimnames=dimnames(predicted))
+        if(covFit){
+          labels <- paste(rep(colnames(predicted), each=nrow(predicted)),
+            rep(seq_len(nrow(predicted)), ncol(predicted)), sep=":")
+          dimnames(uncertainty$cov.fit) <- list(labels, labels)
+        }
+      }
+      return(c(list(fit=predicted), uncertainty))
+    }
+    hasZeroFormula <- any(vapply(object$familySpecifications,
+      function(specification) !is.null(specification$zeroDesign), logical(1)))
+    if(hasZeroFormula){
+      uncertainty <- .mmes_laplace_zero_prediction_uncertainty(object,
+        fixedPredictionDesign, predictionOffset,
+        if(populationMarginal) populationPredictionDesign else randomPredictionDesign,
+        familyIndex, predictionObject$familySpecifications,
+        population=populationMarginal, conditional=includeRandom,
+        covariance=covFit, relationships=populationRelationships,
+        blockWidths=populationWidths, response=responseScale == "response")
+      return(c(list(fit=predicted), uncertainty))
+    }
+    if(populationMarginal){
+      uncertainty <- .mmes_laplace_population_uncertainty(object,
+        fixedPredictionDesign, predictionOffset, populationPredictionDesign,
+        familyIndex, covariance=covFit,relationships=populationRelationships,
+        blockWidths=populationWidths)
+    }else{
+      jointDesign <- Matrix::cbind2(fixedPredictionDesign,
+        randomPredictionDesign)
+      uncertainty <- .mmes_laplace_prediction_uncertainty(object, jointDesign,
+        covariance=covFit)
+    }
+    if(responseScale == "response" && !populationMarginal){
+      derivative <- .pql_apply(families, familyIndex, "mu.eta",
+        linearPredictor)
+      uncertainty$se.fit <- abs(derivative) * uncertainty$se.fit
+      if(covFit){
+        uncertainty$cov.fit <- outer(derivative, derivative) *
+          uncertainty$cov.fit
+      }
+    }
+    return(c(list(fit=predicted), uncertainty))
+  }
   .mmes_require_coefficient_matrix(object)
+  if(identical(object$engine, "direct")) .mmes_require_direct_inference(object)
   if(length(PEV) != 1L || is.na(PEV) || !is.logical(PEV)){
     stop("PEV must be TRUE or FALSE.", call.=FALSE)
   }
@@ -359,10 +966,8 @@
     stop("VarU is currently available only for Gaussian mmes fits.", call.=FALSE)
   }
   if(is.character(D)){classify <- D}else{classify="id"} # save a copy before D is overwriten
-  # Prediction variances are obtained by solving C %*% X = t(D) for the
-  # handful of rows in D (see predict_mmes_vcov_cpp), so the complete or
-  # selected-inverse Ci is not required; only the stored C/Cscale are used.
-  if(is.null(object$C) || nrow(object$C) == 0){
+  # Both engines compute contrast covariance without requiring a stored Ci.
+  if(!identical(object$engine, "direct") && (is.null(object$C) || nrow(object$C) == 0)){
     stop("The predict function requires the mixed-model coefficient matrix C to be available in the object.", call.=FALSE)
   }
   if(length(levels) && !is.character(D)){
@@ -784,17 +1389,26 @@
     resolvedLevels <- Filter(Negate(is.null), termLevels)
   }else{ }# user has provided D as a matrix to do direct multiplication
   ## calculate predictions and standard errors
+  if(identical(object$engine, "direct")){
+    if(length(dim(D)) != 2L || ncol(D) != nrow(object$bu)){
+      stop("Prediction contrasts must have one column per fitted coefficient.", call.=FALSE)
+    }
+    sparseD <- to_sparse(as(D, "dMatrix"))
+    if(any(!is.finite(sparseD@x))){
+      stop("Prediction contrasts must be finite.", call.=FALSE)
+    }
+  }
   .mmes_check_estimable_fixed(object, D)
   nFixed <- nrow(object$b)
   fixedOnly <- nFixed == ncol(D) ||
     !any(D[, seq.int(nFixed + 1L, ncol(D)), drop=FALSE] != 0)
-  if(!is.null(object$fixedRank)){
+  if(!is.null(object$fixedRank) || identical(object$engine, "direct")){
     .mmes_prediction_memory(object, nrow(D), fixedOnly, VarU, sed, pairwise,
                             maxMemoryMB)
   }
   bu <- object$bu
   predicted.value <- D %*% bu
-  solveVcov <- .mmes_vcov_solver(object)
+  solveVcov <- .mmes_vcov_solver(object, maxMemoryMB)
   vcov <- solveVcov(D)
   pev <- if(PEV) vcov else NULL
   varU <- NULL
@@ -807,7 +1421,8 @@
     }else{
       randomD <- D
       if(nFixed) randomD[, seq_len(nFixed)] <- 0
-      prior <- .mmes_prior_vcov(object, randomD)
+      prior <- if(identical(object$engine, "direct")) solveVcov(randomD, prior=TRUE) else
+        .mmes_prior_vcov(object, randomD)
       randomError <- solveVcov(randomD)
       varU <- prior - randomError
       varU <- (varU + t(varU))/2

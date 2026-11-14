@@ -10,7 +10,7 @@ ans1 <- mmes(Yield~1,
   data=DT,
   control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
 summary(ans1)$varcomp
-vpredict(ans1, h2 ~ V1 / ( V1 + (V3/5) + (V5/10) ) )
+vcDelta(ans1, h2 ~ V1 / ( V1 + (V3/5) + (V5/10) ) )
 
 ## -----------------------------------------------------------------------------
 data(DT_cpdata, package="enhancer")
@@ -39,8 +39,8 @@ attr(Di, "inverse")=TRUE
 #                  control=mmes_control(convergence=list(maxIters=10),
 #                    diagnostics=list(verbose=FALSE)))
 # (summary(ans.ADE)$varcomp)
-# vpredict(ans.ADE, h2 ~ (V1) / ( V1+V3) ) # narrow sense
-# vpredict(ans.ADE, h2 ~ (V1+V2) / ( V1+V2+V3) ) # broad-sense
+# vcDelta(ans.ADE, h2 ~ (V1) / ( V1+V3) ) # narrow sense
+# vcDelta(ans.ADE, h2 ~ (V1+V2) / ( V1+V2+V3) ) # broad-sense
 
 ## ----fig.show='hold'----------------------------------------------------------
 data(DT_cornhybrids, package="enhancer")
@@ -74,7 +74,7 @@ ans <- mmes(color~1,
   control = mmes_control(convergence = list(maxIters = 10),
   diagnostics = list(verbose = FALSE)))
 summary(ans)$varcomp
-vpredict(ans, h2 ~ (V1) / ( V1+V2) )
+vcDelta(ans, h2 ~ (V1) / ( V1+V2) )
 
 
 ## -----------------------------------------------------------------------------
@@ -416,307 +416,422 @@ DTC <- rbind(DT1,DT2)
 #               diagnostics=list(verbose=FALSE)))
 # summary(mRR2b)$varcomp
 
-## -----------------------------------------------------------------------------
-library(sommer)
-data("DT_cpdata", package="enhancer")
-DT <- DT_cpdata
-M <- GT_cpdata
-
-################
-# MARKER MODEL
-################
-mix.marker <- mmer(Yield~1,
-                   random=~Rowf+vsr(list(M)),
-                   rcov=~units,data=DT, 
-                   nIters = 1, verbose = FALSE)
-
-
-me.marker <- mix.marker$U$`u:M`$Yield
-
-################
-# PARTITIONED GBLUP MODEL
-################
-
-MMT <-tcrossprod(M) ## MM' = additive relationship matrix 
-MMTinv<-solve(MMT + diag(1e-4, nrow(MMT), nrow(MMT))) ## inverse
-MTMMTinv<-t(M)%*%MMTinv # M' %*% (M'M)-
-MMTinv <- as(as(as( MMTinv,  "dMatrix"), "generalMatrix"), "CsparseMatrix")
-attr(MMTinv, 'inverse')=TRUE
-
-mix.part <- mmes(Yield~1,
-  random=~Rowf+vsm(ism(id), Gu=MMTinv),
-  rcov=~units,
-  data=DT,
-  control = mmes_control(convergence = list(maxIters = 1L),
-  diagnostics = list(verbose = FALSE)))
-
-#convert BLUPs to marker effects me=M'(M'M)- u
-me.part<-MTMMTinv%*%matrix(mix.part$uList$`vsm(ism(id), Gu = MMTinv`,ncol=1)
-
-# compare marker effects between both models
-plot(me.marker,me.part)
-
-
-
-## -----------------------------------------------------------------------------
-
-data("DT_wheat", package="enhancer")
-rownames(GT_wheat) <- rownames(DT_wheat)
-DT <- DT_wheat[seq_len(min(200L, nrow(DT_wheat))), , drop=FALSE]
-GT <- apply(GT_wheat[rownames(DT), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
-            2, as.numeric) - 1
-rownames(GT) <- rownames(DT)
-A <- A.mat(GT)
-Ai <- solve(A + diag(1e-5, nrow(A)))
-Ai[lower.tri(Ai)] <- t(Ai)[lower.tri(Ai)] # fill the lower triangular
-Ai <- as(as(as(Ai, "dMatrix"), "generalMatrix"), "CsparseMatrix")
-attr(Ai, "inverse") <- TRUE
-isSymmetric(Ai)
-# One complete observation per relationship level gives a balanced example.
-DTn <- data.frame(
-  id=rownames(A),
-  y=as.numeric(DT[,1])
-)
-
-model_regular <- mmes(y~1,
-  random=~vsm(ism(id), Gu=Ai),
-  rcov=~units,
-  data=DTn,
-  control = mmes_control(convergence = list(maxIters = 1L),
-                         diagnostics = list(verbose = FALSE)))
-
-# Henderson MME formulation with eigenbasis random coefficients.
-model_rotation_h <- mmes(y~1,
-  random=~vsm(ism(id), Gu=Ai, rotation=TRUE),
-  rcov=~units,
-  data=DTn,
-  control = mmes_control(formulation = "henderson",
-  convergence = list(maxIters = 1L),
-  diagnostics = list(verbose = FALSE)))
-
-# Lee--van der Werf direct observation-covariance formulation.
-model_rotation_d <- mmes(y~1,
-  random=~vsm(ism(id), Gu=Ai, rotation=TRUE),
-  rcov=~units,
-  data=DTn,
-  control = mmes_control(formulation = "direct",
-  convergence = list(maxIters = 1L),
-  diagnostics = list(verbose = FALSE)))
-
-model_regular$covParNative
-model_rotation_h$covParNative
-model_rotation_d$covParNative
-
-plot(model_rotation_h$bu[,1], model_regular$bu[,1])
-plot(model_rotation_d$bu[,1], model_regular$bu[,1])
-
-
-## -----------------------------------------------------------------------------
-
-data("DT_wheat", package="enhancer")
-rownames(GT_wheat) <- rownames(DT_wheat)
-DT <- DT_wheat[seq_len(min(200L, nrow(DT_wheat))), , drop=FALSE]
-GT <- apply(GT_wheat[rownames(DT), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
-            2, as.numeric) - 1
-rownames(GT) <- rownames(DT)
-A <- A.mat(GT)
-Ai <- solve(A + diag(1e-5, nrow(A)))
-Ai[lower.tri(Ai)] <- t(Ai)[lower.tri(Ai)] # fill the lower triangular
-Ai <- as(as(as(Ai, "dMatrix"), "generalMatrix"), "CsparseMatrix")
-attr(Ai, "inverse") <- TRUE
-isSymmetric(Ai)
-# One complete observation per relationship level gives a balanced example.
-data(DT_wheat)
-DT <- DT_wheat[rownames(A), , drop=FALSE]
-GT <- apply(GT_wheat[rownames(A), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
-            2, as.numeric) - 1
-rownames(GT) <- rownames(DT)
-DT <- data.frame(pheno=as.vector(DT),
-                 env=as.factor(paste0("e", sort(rep(1:4,nrow(DT))))),
-                 id=rep(rownames(DT),4))
-
-# Henderson MME formulation with eigenbasis random coefficients.
-model_rotation_h <- mmes(pheno~1,
-  random=~vsm(usm(env),ism(id), Gu=Ai, rotation=TRUE),
-  rcov=~vsm(dsm(env),ism(units)),
-  data=DT,
-  control = mmes_control(formulation = "henderson",
-  convergence = list(maxIters = 1L),
-  diagnostics = list(verbose = FALSE)))
-
-# genetic correlation
-cov2cor(model_rotation_h$theta[[1]])
-
-
-## -----------------------------------------------------------------------------
-
-data(DT_expdesigns, package="enhancer")
-DT <- DT_expdesigns$car1
-DT <- aggregate(yield~set+male+female+rep, data=DT, FUN = mean)
-DT$setf <- as.factor(DT$set)
-DT$repf <- as.factor(DT$rep)
-DT$malef <- as.factor(DT$male)
-DT$femalef <- as.factor(DT$female)
-# lattice::levelplot(yield~male * malef:femalef|set, data=DT, main="NC design I")
-##############################
-## Expected Mean Square method
-##############################
-mix1 <- lm(yield~ setf + setf:repf + femalef:malef:setf + malef:setf, data=DT)
-MS <- anova(mix1); MS
-ms1 <- MS["setf:malef","Mean Sq"]
-ms2 <- MS["setf:femalef:malef","Mean Sq"]
-mse <- MS["Residuals","Mean Sq"]
-nrep=2
-nfem=2
-Vfm <- (ms2-mse)/nrep
-Vm <- (ms1-ms2)/(nrep*nfem)
-
-## Calculate Va and Vd
-Va=4*Vm # assuming no inbreeding (4/(1+F))
-Vd=4*(Vfm-Vm) # assuming no inbreeding(4/(1+F)^2)
-Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
-##############################
-## REML method
-##############################
-mix2 <- mmes(yield~ setf + setf:repf,
-  random=~femalef:malef:setf + malef:setf,
-  data=DT,
-  control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
-vc <- summary(mix2)$varcomp; vc
-Vfm <- vc[1,"estimate"]
-Vm <- vc[2,"estimate"]
-
-## Calculate Va and Vd
-Va=4*Vm # assuming no inbreeding (4/(1+F))
-Vd=4*(Vfm-Vm) # assuming no inbreeding(4/(1+F)^2)
-Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
-
-
-## -----------------------------------------------------------------------------
-DT <- DT_expdesigns$car2
-DT <- aggregate(yield~set+male+female+rep, data=DT, FUN = mean)
-DT$setf <- as.factor(DT$set)
-DT$repf <- as.factor(DT$rep)
-DT$malef <- as.factor(DT$male)
-DT$femalef <- as.factor(DT$female)
-#levelplot(yield~male*female|set, data=DT, main="NC desing II")
-head(DT)
-
-N=with(DT,table(female, male, set))
-nmale=length(which(N[1,,1] > 0))
-nfemale=length(which(N[,1,1] > 0))
-nrep=table(N[,,1])
-nrep=as.numeric(names(nrep[which(names(nrep) !=0)]))
-
-##############################
-## Expected Mean Square method
-##############################
-
-mix1 <- lm(yield~ setf + setf:repf + 
-             femalef:malef:setf + malef:setf + femalef:setf, data=DT)
-MS <- anova(mix1); MS
-ms1 <- MS["setf:malef","Mean Sq"]
-ms2 <- MS["setf:femalef","Mean Sq"]
-ms3 <- MS["setf:femalef:malef","Mean Sq"]
-mse <- MS["Residuals","Mean Sq"]
-nrep=length(unique(DT$rep))
-nfem=length(unique(DT$female))
-nmal=length(unique(DT$male))
-Vfm <- (ms3-mse)/nrep; 
-Vf <- (ms2-ms3)/(nrep*nmale); 
-Vm <- (ms1-ms3)/(nrep*nfemale); 
-
-Va=4*Vm; # assuming no inbreeding (4/(1+F))
-Va=4*Vf; # assuming no inbreeding (4/(1+F))
-Vd=4*(Vfm); # assuming no inbreeding(4/(1+F)^2)
-Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
-
-##############################
-## REML method
-##############################
-
-mix2 <- mmes(yield~ setf + setf:repf,
-  random=~femalef:malef:setf + malef:setf + femalef:setf,
-  data=DT,
-  control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
-vc <- summary(mix2)$varcomp; vc
-Vfm <- vc[1,"estimate"]
-Vm <- vc[2,"estimate"]
-Vf <- vc[3,"estimate"]
-
-Va=4*Vm; # assuming no inbreeding (4/(1+F))
-Va=4*Vf; # assuming no inbreeding (4/(1+F))
-Vd=4*(Vfm); # assuming no inbreeding(4/(1+F)^2)
-Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
-
-
-## -----------------------------------------------------------------------------
-data(DT_cpdata, package="enhancer")
-DT <- DT_cpdata
-GT <- GT_cpdata[,1:200]
-MP <- MP_cpdata
-#### create the variance-covariance matrix
-A <- A.mat(GT) # additive relationship matrix
-n <- nrow(DT) # to be used for degrees of freedom
-k <- 1 # to be used for degrees of freedom (number of levels in fixed effects)
-
-## -----------------------------------------------------------------------------
-###########################
-#### Regular GWAS/EMMAX approach
-###########################
-# mix2 <- GWAS(color~1,
-#              random=~vsm(ism(id), Gu=A) + Rowf + Colf,
-#              rcov=~units, M=GT, gTerm = "u:id",
-#              verbose = FALSE, 
-#              data=DT)
-
-## -----------------------------------------------------------------------------
-# ###########################
-# #### GWAS by RRBLUP approach
-# ###########################
-# Z <- GT[as.character(DT$id),]
-# mixRRBLUP <- mmer(Yield~1,
-#               random=~vsr(list(Z)) + Rowf + Colf,
-#               rcov=~units, nIters=10,
-#               verbose = FALSE,
-#               data=DT)
+## ----partitioned-marker-pev, eval=FALSE, fig.width=6, fig.height=6------------
+# library(sommer)
+# data("DT_cpdata", package = "enhancer")
+# DT <- DT_cpdata
+# M <- GT_cpdata
 # 
-# a <- mixRRBLUP$U$`u:Z`$Yield
-# se.a <- sqrt( diag(kronecker(diag(ncol(Z)),mixRRBLUP$sigma$`u:Z`) - mixRRBLUP$PevU$`u:Z`$Yield ) ) # SE of marker effects
-# t.stat <- a/se.a # t-statistic
-# pvalRRBLUP <- dt(t.stat,df=n-k-1) # -log10(pval)
-
-## -----------------------------------------------------------------------------
-# ###########################
-# #### GWAS by GBLUP approach
-# ###########################
-# M<- GT
-# MMT <-tcrossprod(M) ## MM' = additive relationship matrix
-# MMTinv<-solve(MMT + diag(1e-4, ncol(MMT), ncol(MMT))) ## inverse of MM'
-# MTMMTinv<-t(M)%*%MMTinv # M' %*% (M'M)-
-# MMTinv <- as(as(as( MMTinv,  "dMatrix"), "generalMatrix"), "CsparseMatrix")
-# attr(MMTinv, 'inverse')=TRUE
+# ################
+# # MARKER MODEL
+# ################
+# mix.marker <- mmes(
+#   Yield ~ 1,
+#   random = ~ Rowf + vsm(ism(M)),
+#   rcov = ~ units,
+#   data = DT,
+#   control = mmes_control(
+#     formulation = "direct",
+#     convergence = list(maxIters = 30L),
+#     diagnostics = list(verbose = TRUE)
+#   )
+# )
+# mix.marker <- postPEV(mix.marker, mode = 2L)
+# stopifnot(isTRUE(mix.marker$convergence))
 # 
-# mixGBLUP <- mmes(Yield~1,
-#              random=~vsm(ism(id), Gu=MMTinv) + Rowf + Colf,
-#              rcov=~units, data=DT,
-#              control=mmes_control(convergence=list(maxIters=25),
-#                diagnostics=list(verbose=TRUE), output=list(inverse=2)))
-# a.from.g <-MTMMTinv%*%matrix(mixGBLUP$uList$`vsm(ism(id), Gu = MMTinv`,ncol=1)
-# start=mixGBLUP$partitions[[1]][1]
-# end=mixGBLUP$partitions[[1]][2]
-# var.g <- kronecker(MMT,mixGBLUP$theta[[1]]) - mixGBLUP$Ci[start:end,start:end]
-# var.a.from.g <- t(M)%*%MMTinv%*% (var.g) %*% t(MMTinv)%*%M
-# se.a.from.g <- sqrt(diag(var.a.from.g))
-# t.stat.from.g <- a.from.g/se.a.from.g # t-statistic
-# pvalGBLUP <- dt(t.stat.from.g,df=n-k-1) # -log10(pval)
+# km <- match("vsm(ism(M))", names(mix.marker$uList))
+# stopifnot(!is.na(km))
+# rr <- mix.marker$partitions[[km]][1, ]
+# im <- seq.int(rr[1], rr[2])
+# ord <- match(colnames(M), rownames(mix.marker$uList[[km]]))
+# stopifnot(!anyNA(ord), !anyDuplicated(ord), length(im) == ncol(M))
+# im <- im[ord]
+# 
+# me.marker <- drop(mix.marker$bu[im, , drop = FALSE])
+# PEV.marker <- as.matrix(mix.marker$Ci[im, im, drop = FALSE])
+# pev.marker <- diag(PEV.marker)
+# se.marker <- sqrt(pev.marker)
+# 
+# ################
+# # PARTITIONED GBLUP MODEL
+# ################
+# epsilon <- 1e-4
+# MMT <- tcrossprod(M)
+# K <- MMT + diag(epsilon, nrow(M))
+# Kinv <- chol2inv(chol(K))
+# dimnames(Kinv) <- dimnames(MMT)
+# MTMMTinv <- t(M) %*% Kinv
+# 
+# MMTinv <- as(as(as(Kinv, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+# attr(MMTinv, "inverse") <- TRUE
+# 
+# mix.part <- mmes(
+#   Yield ~ 1,
+#   random = ~ Rowf + vsm(ism(id), Gu = MMTinv),
+#   rcov = ~ units,
+#   data = DT,
+#   control = mmes_control(
+#     convergence = list(maxIters = 30L),
+#     diagnostics = list(verbose = TRUE)
+#   )
+# )
+# mix.part <- postPEV(mix.part, mode = 2L)
+# stopifnot(isTRUE(mix.part$convergence))
+# 
+# kp <- grep("ism(id)", names(mix.part$uList), fixed = TRUE)
+# stopifnot(length(kp) == 1L)
+# rr <- mix.part$partitions[[kp]][1, ]
+# iu <- seq.int(rr[1], rr[2])
+# ord <- match(rownames(M), rownames(mix.part$uList[[kp]]))
+# stopifnot(!anyNA(ord), !anyDuplicated(ord), length(iu) == nrow(M))
+# iu <- iu[ord]
+# 
+# uhat <- mix.part$bu[iu, , drop = FALSE]
+# PEV.u <- as.matrix(mix.part$Ci[iu, iu, drop = FALSE])
+# sigma2.a <- as.numeric(mix.part$theta[[kp]])
+# stopifnot(length(sigma2.a) == 1L, sigma2.a >= 0)
+# 
+# A <- MTMMTinv
+# me.part <- drop(A %*% uhat)
+# 
+# # Includes uncertainty in marker directions not identified by training data.
+# Q <- sigma2.a * (diag(ncol(M)) - A %*% M)
+# PEV.marker.part <- Q + A %*% PEV.u %*% t(A)
+# PEV.marker.part <- (PEV.marker.part + t(PEV.marker.part)) / 2
+# pev.marker.part <- diag(PEV.marker.part)
+# se.marker.part <- sqrt(pev.marker.part)
+# 
+# ################
+# # NEW INDIVIDUALS
+# ################
+# # Replace M with new marker profiles for genuinely new individuals.
+# # Keep the training marker order, coding, centering and scaling.
+# Mnew <- M
+# stopifnot(identical(colnames(Mnew), colnames(M)))
+# 
+# g.marker <- drop(Mnew %*% me.marker)
+# g.part <- drop(Mnew %*% me.part)
+# 
+# # Use FULL marker error covariance before extracting individual variances.
+# PEV.g.marker <- Mnew %*% PEV.marker %*% t(Mnew)
+# PEV.g.part <- Mnew %*% PEV.marker.part %*% t(Mnew)
+# 
+# predictions <- data.frame(
+#   id = rownames(Mnew),
+#   genetic.marker = g.marker,
+#   genetic.SE.marker = sqrt(diag(PEV.g.marker)),
+#   genetic.part = g.part,
+#   genetic.SE.part = sqrt(diag(PEV.g.part))
+# )
+# 
+# ################
+# # INTERCEPT + GENETIC VALUE
+# ################
+# ib.marker <- match("Intercept", rownames(mix.marker$bu))
+# ib.part <- match("Intercept", rownames(mix.part$bu))
+# stopifnot(!is.na(ib.marker), !is.na(ib.part))
+# 
+# Cba.marker <- as.matrix(mix.marker$Ci[ib.marker, im, drop = FALSE])
+# Cba.part <- as.matrix(mix.part$Ci[ib.part, iu, drop = FALSE]) %*% t(A)
+# cross.marker <- drop(Mnew %*% t(Cba.marker))
+# cross.part <- drop(Mnew %*% t(Cba.part))
+# one <- rep(1, nrow(Mnew))
+# 
+# PEV.mean.marker <- PEV.g.marker +
+#   as.numeric(mix.marker$Ci[ib.marker, ib.marker]) +
+#   outer(one, cross.marker) + outer(cross.marker, one)
+# PEV.mean.part <- PEV.g.part +
+#   as.numeric(mix.part$Ci[ib.part, ib.part]) +
+#   outer(one, cross.part) + outer(cross.part, one)
+# 
+# predictions$mean.marker <- as.numeric(mix.marker$bu[ib.marker]) + g.marker
+# predictions$mean.SE.marker <- sqrt(diag(PEV.mean.marker))
+# predictions$mean.part <- as.numeric(mix.part$bu[ib.part]) + g.part
+# predictions$mean.SE.part <- sqrt(diag(PEV.mean.part))
+# 
+# ################
+# # SMALLER-MATRIX EQUIVALENT
+# ################
+# # Avoids forming a p-by-p marker PEV matrix when only predictions are needed.
+# S <- Mnew %*% t(M)
+# B <- S %*% Kinv
+# PEV.g.part.small <- sigma2.a * (tcrossprod(Mnew) - B %*% t(S)) +
+#   B %*% PEV.u %*% t(B)
+# 
+# stopifnot(
+#   max(abs(PEV.g.part - PEV.g.part.small)) < 1e-7,
+#   all(is.finite(se.marker)),
+#   all(is.finite(se.marker.part)),
+#   all(is.finite(as.matrix(predictions[, -1])))
+# )
+# 
+# print(head(predictions))
+# print(c(
+#   max.marker.effect.difference = max(abs(me.marker - me.part)),
+#   max.marker.SE.difference = max(abs(se.marker - se.marker.part))
+# ))
+# plot(me.marker, me.part, xlab = "Direct marker BLUP", ylab = "Recovered marker BLUP")
+# abline(0, 1, col = "red")
 
-## -----------------------------------------------------------------------------
-###########################
-#### Compare results
-###########################
-# plot(mix2$scores[,1], main="GWAS")
-# plot(-log(pvalRRBLUP), main="GWAS by RRBLUP/SNP-BLUP") 
-# plot(-log(pvalGBLUP), main="GWAS by GBLUP")
+## ----eval=FALSE---------------------------------------------------------------
+# 
+# data("DT_wheat", package="enhancer")
+# rownames(GT_wheat) <- rownames(DT_wheat)
+# DT <- DT_wheat[seq_len(min(200L, nrow(DT_wheat))), , drop=FALSE]
+# GT <- apply(GT_wheat[rownames(DT), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
+#             2, as.numeric) - 1
+# rownames(GT) <- rownames(DT)
+# A <- A.mat(GT)
+# Ai <- solve(A + diag(1e-5, nrow(A)))
+# Ai[lower.tri(Ai)] <- t(Ai)[lower.tri(Ai)] # fill the lower triangular
+# Ai <- as(as(as(Ai, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+# attr(Ai, "inverse") <- TRUE
+# isSymmetric(Ai)
+# # One complete observation per relationship level gives a balanced example.
+# DTn <- data.frame(
+#   id=rownames(A),
+#   y=as.numeric(DT[,1])
+# )
+# 
+# model_regular <- mmes(y~1,
+#   random=~vsm(ism(id), Gu=Ai),
+#   rcov=~units,
+#   data=DTn,
+#   control = mmes_control(convergence = list(maxIters = 1L),
+#                          diagnostics = list(verbose = FALSE)))
+# 
+# # Henderson MME formulation with eigenbasis random coefficients.
+# model_rotation_h <- mmes(y~1,
+#   random=~vsm(ism(id), Gu=Ai, rotation=TRUE),
+#   rcov=~units,
+#   data=DTn,
+#   control = mmes_control(formulation = "henderson",
+#   convergence = list(maxIters = 1L),
+#   diagnostics = list(verbose = FALSE)))
+# 
+# # Lee--van der Werf direct observation-covariance formulation.
+# model_rotation_d <- mmes(y~1,
+#   random=~vsm(ism(id), Gu=Ai, rotation=TRUE),
+#   rcov=~units,
+#   data=DTn,
+#   control = mmes_control(formulation = "direct",
+#   convergence = list(maxIters = 1L),
+#   diagnostics = list(verbose = FALSE)))
+# 
+# model_regular$covParNative
+# model_rotation_h$covParNative
+# model_rotation_d$covParNative
+# 
+# plot(model_rotation_h$bu[,1], model_regular$bu[,1])
+# plot(model_rotation_d$bu[,1], model_regular$bu[,1])
+# 
 
+## ----eval=FALSE---------------------------------------------------------------
+# 
+# data("DT_wheat", package="enhancer")
+# rownames(GT_wheat) <- rownames(DT_wheat)
+# DT <- DT_wheat[seq_len(min(200L, nrow(DT_wheat))), , drop=FALSE]
+# GT <- apply(GT_wheat[rownames(DT), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
+#             2, as.numeric) - 1
+# rownames(GT) <- rownames(DT)
+# A <- A.mat(GT)
+# Ai <- solve(A + diag(1e-5, nrow(A)))
+# Ai[lower.tri(Ai)] <- t(Ai)[lower.tri(Ai)] # fill the lower triangular
+# Ai <- as(as(as(Ai, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+# attr(Ai, "inverse") <- TRUE
+# isSymmetric(Ai)
+# # One complete observation per relationship level gives a balanced example.
+# data(DT_wheat)
+# DT <- DT_wheat[rownames(A), , drop=FALSE]
+# GT <- apply(GT_wheat[rownames(A), seq_len(min(100L, ncol(GT_wheat))), drop=FALSE],
+#             2, as.numeric) - 1
+# rownames(GT) <- rownames(DT)
+# DT <- data.frame(pheno=as.vector(DT),
+#                  env=as.factor(paste0("e", sort(rep(1:4,nrow(DT))))),
+#                  id=rep(rownames(DT),4))
+# 
+# # Henderson MME formulation with eigenbasis random coefficients.
+# model_rotation_h <- mmes(pheno~1,
+#   random=~vsm(usm(env),ism(id), Gu=Ai, rotation=TRUE),
+#   rcov=~vsm(dsm(env),ism(units)),
+#   data=DT,
+#   control = mmes_control(formulation = "henderson",
+#   convergence = list(maxIters = 1L),
+#   diagnostics = list(verbose = FALSE)))
+# 
+# # genetic correlation
+# cov2cor(model_rotation_h$theta[[1]])
+# 
+
+## ----eval=FALSE---------------------------------------------------------------
+# 
+# data(DT_expdesigns, package="enhancer")
+# DT <- DT_expdesigns$car1
+# DT <- aggregate(yield~set+male+female+rep, data=DT, FUN = mean)
+# DT$setf <- as.factor(DT$set)
+# DT$repf <- as.factor(DT$rep)
+# DT$malef <- as.factor(DT$male)
+# DT$femalef <- as.factor(DT$female)
+# # lattice::levelplot(yield~male * malef:femalef|set, data=DT, main="NC design I")
+# ##############################
+# ## Expected Mean Square method
+# ##############################
+# mix1 <- lm(yield~ setf + setf:repf + femalef:malef:setf + malef:setf, data=DT)
+# MS <- anova(mix1); MS
+# ms1 <- MS["setf:malef","Mean Sq"]
+# ms2 <- MS["setf:femalef:malef","Mean Sq"]
+# mse <- MS["Residuals","Mean Sq"]
+# nrep=2
+# nfem=2
+# Vfm <- (ms2-mse)/nrep
+# Vm <- (ms1-ms2)/(nrep*nfem)
+# 
+# ## Calculate Va and Vd
+# Va=4*Vm # assuming no inbreeding (4/(1+F))
+# Vd=4*(Vfm-Vm) # assuming no inbreeding(4/(1+F)^2)
+# Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
+# ##############################
+# ## REML method
+# ##############################
+# mix2 <- mmes(yield~ setf + setf:repf,
+#   random=~femalef:malef:setf + malef:setf,
+#   data=DT,
+#   control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
+# vc <- summary(mix2)$varcomp; vc
+# Vfm <- vc[1,"estimate"]
+# Vm <- vc[2,"estimate"]
+# 
+# ## Calculate Va and Vd
+# Va=4*Vm # assuming no inbreeding (4/(1+F))
+# Vd=4*(Vfm-Vm) # assuming no inbreeding(4/(1+F)^2)
+# Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
+# 
+
+## ----eval=FALSE---------------------------------------------------------------
+# DT <- DT_expdesigns$car2
+# DT <- aggregate(yield~set+male+female+rep, data=DT, FUN = mean)
+# DT$setf <- as.factor(DT$set)
+# DT$repf <- as.factor(DT$rep)
+# DT$malef <- as.factor(DT$male)
+# DT$femalef <- as.factor(DT$female)
+# #levelplot(yield~male*female|set, data=DT, main="NC desing II")
+# head(DT)
+# 
+# N=with(DT,table(female, male, set))
+# nmale=length(which(N[1,,1] > 0))
+# nfemale=length(which(N[,1,1] > 0))
+# nrep=table(N[,,1])
+# nrep=as.numeric(names(nrep[which(names(nrep) !=0)]))
+# 
+# ##############################
+# ## Expected Mean Square method
+# ##############################
+# 
+# mix1 <- lm(yield~ setf + setf:repf +
+#              femalef:malef:setf + malef:setf + femalef:setf, data=DT)
+# MS <- anova(mix1); MS
+# ms1 <- MS["setf:malef","Mean Sq"]
+# ms2 <- MS["setf:femalef","Mean Sq"]
+# ms3 <- MS["setf:femalef:malef","Mean Sq"]
+# mse <- MS["Residuals","Mean Sq"]
+# nrep=length(unique(DT$rep))
+# nfem=length(unique(DT$female))
+# nmal=length(unique(DT$male))
+# Vfm <- (ms3-mse)/nrep;
+# Vf <- (ms2-ms3)/(nrep*nmale);
+# Vm <- (ms1-ms3)/(nrep*nfemale);
+# 
+# Va=4*Vm; # assuming no inbreeding (4/(1+F))
+# Va=4*Vf; # assuming no inbreeding (4/(1+F))
+# Vd=4*(Vfm); # assuming no inbreeding(4/(1+F)^2)
+# Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
+# 
+# ##############################
+# ## REML method
+# ##############################
+# 
+# mix2 <- mmes(yield~ setf + setf:repf,
+#   random=~femalef:malef:setf + malef:setf + femalef:setf,
+#   data=DT,
+#   control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
+# vc <- summary(mix2)$varcomp; vc
+# Vfm <- vc[1,"estimate"]
+# Vm <- vc[2,"estimate"]
+# Vf <- vc[3,"estimate"]
+# 
+# Va=4*Vm; # assuming no inbreeding (4/(1+F))
+# Va=4*Vf; # assuming no inbreeding (4/(1+F))
+# Vd=4*(Vfm); # assuming no inbreeding(4/(1+F)^2)
+# Vg=c(Va,Vd); names(Vg) <- c("Va","Vd"); Vg
+# 
+
+## ----eval=FALSE---------------------------------------------------------------
+# data(DT_cpdata, package="enhancer")
+# DT <- DT_cpdata
+# GT <- GT_cpdata[,1:200]
+# MP <- MP_cpdata
+# #### create the variance-covariance matrix
+# A <- A.mat(GT) # additive relationship matrix
+# n <- nrow(DT) # to be used for degrees of freedom
+# k <- 1 # to be used for degrees of freedom (number of levels in fixed effects)
+
+## ----eval=FALSE---------------------------------------------------------------
+# ###########################
+# #### Regular GWAS/EMMAX approach
+# ###########################
+# # mix2 <- GWAS(color~1,
+# #              random=~vsm(ism(id), Gu=A) + Rowf + Colf,
+# #              rcov=~units, M=GT, gTerm = "u:id",
+# #              verbose = FALSE,
+# #              data=DT)
+
+## ----eval=FALSE---------------------------------------------------------------
+# # ###########################
+# # #### GWAS by RRBLUP approach
+# # ###########################
+# # Z <- GT[as.character(DT$id),]
+# # mixRRBLUP <- mmer(Yield~1,
+# #               random=~vsr(list(Z)) + Rowf + Colf,
+# #               rcov=~units, nIters=10,
+# #               verbose = FALSE,
+# #               data=DT)
+# #
+# # a <- mixRRBLUP$U$`u:Z`$Yield
+# # se.a <- sqrt( diag(kronecker(diag(ncol(Z)),mixRRBLUP$sigma$`u:Z`) - mixRRBLUP$PevU$`u:Z`$Yield ) ) # SE of marker effects
+# # t.stat <- a/se.a # t-statistic
+# # pvalRRBLUP <- dt(t.stat,df=n-k-1) # -log10(pval)
+
+## ----eval=FALSE---------------------------------------------------------------
+# # ###########################
+# # #### GWAS by GBLUP approach
+# # ###########################
+# # M<- GT
+# # MMT <-tcrossprod(M) ## MM' = additive relationship matrix
+# # MMTinv<-solve(MMT + diag(1e-4, ncol(MMT), ncol(MMT))) ## inverse of MM'
+# # MTMMTinv<-t(M)%*%MMTinv # M' %*% (M'M)-
+# # MMTinv <- as(as(as( MMTinv,  "dMatrix"), "generalMatrix"), "CsparseMatrix")
+# # attr(MMTinv, 'inverse')=TRUE
+# #
+# # mixGBLUP <- mmes(Yield~1,
+# #              random=~vsm(ism(id), Gu=MMTinv) + Rowf + Colf,
+# #              rcov=~units, data=DT,
+# #              control=mmes_control(convergence=list(maxIters=25),
+# #                diagnostics=list(verbose=TRUE), output=list(inverse=2)))
+# # a.from.g <-MTMMTinv%*%matrix(mixGBLUP$uList$`vsm(ism(id), Gu = MMTinv`,ncol=1)
+# # start=mixGBLUP$partitions[[1]][1]
+# # end=mixGBLUP$partitions[[1]][2]
+# # var.g <- kronecker(MMT,mixGBLUP$theta[[1]]) - mixGBLUP$Ci[start:end,start:end]
+# # var.a.from.g <- t(M)%*%MMTinv%*% (var.g) %*% t(MMTinv)%*%M
+# # se.a.from.g <- sqrt(diag(var.a.from.g))
+# # t.stat.from.g <- a.from.g/se.a.from.g # t-statistic
+# # pvalGBLUP <- dt(t.stat.from.g,df=n-k-1) # -log10(pval)
+
+## ----eval=FALSE---------------------------------------------------------------
+# ###########################
+# #### Compare results
+# ###########################
+# # plot(mix2$scores[,1], main="GWAS")
+# # plot(-log(pvalRRBLUP), main="GWAS by RRBLUP/SNP-BLUP")
+# # plot(-log(pvalGBLUP), main="GWAS by GBLUP")
+# 
 

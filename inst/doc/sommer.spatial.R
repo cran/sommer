@@ -131,6 +131,15 @@ mix <- mmes(Y~V,
 summary(mix)$varcomp
 
 
+## ----eval=FALSE---------------------------------------------------------------
+# control <- mmes_control(
+#   formulation = "henderson",
+#   solve = list(method = "cholmod"),
+#   score = list(denseCrossproduct = "auto"),
+#   diagnostics = list(profile = "force"))
+# # Inspect fit$engineDiagnostics$denseScoreCrossproducts and the MME banner.
+# # Set denseCrossproduct = "off" to benchmark the unchanged legacy route.
+
 ## -----------------------------------------------------------------------------
 simTrial <- function(trial, nRange, nRow, rhoRange, rhoRow, sigma2, g){
   plots <- expand.grid(range=seq_len(nRange), row=seq_len(nRow))
@@ -157,7 +166,8 @@ mShared <- mmes(yield ~ trial,
   random=~geno,
   rcov=~vsm(dsm(trial), ar1m(range), ar1m(row), ism(units)),
   data=MET,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mShared)[, c("factor", "parameter", "estimate")], digits=3)
 
 ## -----------------------------------------------------------------------------
@@ -165,7 +175,8 @@ mDsum <- mmes(yield ~ trial,
   random=~geno,
   rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial),
   data=MET,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mDsum)[, c("factor", "section", "parameter", "estimate")],
              digits=3)
 
@@ -185,11 +196,37 @@ mLevels <- mmes(yield ~ trial,
   rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)),
                             by=trial, levels=c("T1", "T2")),
   data=MET2,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mLevels)[, c("factor", "section", "parameter", "estimate")],
              digits=3)
 c(used = nrow(mLevels$y), available = nrow(MET2))
 
 ## ----eval=FALSE---------------------------------------------------------------
 # random = ~ geno + vsm(dsm(trial), ar1m(range), ar1m(row), ism(site))
+
+## -----------------------------------------------------------------------------
+str(mDsum$engineDiagnostics$gridAugmentation)
+mDsumOff <- mmes(yield ~ trial,
+  random=~geno,
+  rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial),
+  data=MET,
+  control = mmes_control(diagnostics = list(verbose = FALSE),
+                         representation = list(gridAugment = "off"),
+                         convergence = list(maxIters = 1L)))
+c(augmented = tail(as.numeric(mDsum$llik), 1), original = tail(as.numeric(mDsumOff$llik), 1))
+
+## -----------------------------------------------------------------------------
+MET$site <- factor("field")
+mField <- mmes(yield ~ trial,
+  random=~geno +
+    vsm(atm(trial, "T1"), ar1m(range), ar1m(row), ism(site)) +
+    vsm(atm(trial, "T2"), ar1m(range), ar1m(row), ism(site)) +
+    vsm(atm(trial, "T3"), ar1m(range), ar1m(row), ism(site)),
+  rcov=~vsm(dsm(trial), ism(units)),
+  data=MET,
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
+knitr::kable(covparams_mmes(mField)[, c("factor", "parameter", "estimate")], digits=3)
+cor(mDsum$u[grep("^G", rownames(mDsum$u))], mField$u[grep("^G", rownames(mField$u))])
 

@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Inside sommer: the ai_mme_sp2 engine</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <p>This vignette is a technical tour of <code>ai_mme_sp2()</code>, the C++ engine used by
@@ -198,7 +198,7 @@ the supplied covariance descriptors. Fixed covariance parameters are held
 at their specified values and omitted from the free update.</p>
 <p>For REML, the target is the restricted likelihood, which accounts for the
 fixed-effect design while estimating covariance. For ML, it is the ordinary
-likelihood. <code>task$objective=&quot;reml&quot;</code> is the default. <code>task$objective=&quot;ml&quot;</code> is supported by the
+likelihood. <code>method$objective=&quot;reml&quot;</code> is the default. <code>method$objective=&quot;ml&quot;</code> is supported by the
 <code>ldlt</code> and <code>cholmod</code> solvers; the current <code>pcg</code> path is REML-only.</p>
 <h1 id="2-henderson-equations-and-the-restricted-likelihood">2. Henderson equations and the restricted likelihood</h1>
 <h2 id="2-1-the-coefficient-matrix">2.1 The coefficient matrix</h2>
@@ -400,7 +400,7 @@ when weights are omitted; explicitly positive weights are rejected.
 Diagnostics, including numerical M-step convergence, appear in
 <code>engineDiagnostics$blend</code>.</p>
 <h3 id="ml-posterior-moments-and-fixed-effects">ML posterior moments and fixed effects</h3>
-<p>The same AI-first policy applies to <code>task$objective=&quot;ml&quot;</code>. At each accepted covariance,
+<p>The same AI-first policy applies to <code>method$objective=&quot;ml&quot;</code>. At each accepted covariance,
 the engine profiles the fixed effects by GLS. REML E-steps use the joint
 coefficient inverse, including fixed-effect uncertainty. ML instead conditions
 on that GLS estimate and uses random-effect posterior covariance
@@ -687,7 +687,7 @@ Lanczos steps, and solve tolerance influence the speed-accuracy tradeoff.</p>
 <p>Current defaults are <code>solve$tol=1e-8</code>, <code>score$traceProbes=8</code>, and
 <code>logdet$lanczosSteps=20</code>; <code>solve$maxIters=0</code> chooses an automatic iteration limit.
 The defaults are practical settings, not a universal error bound.</p>
-<p><code>solve$method=&quot;pcg&quot;</code> currently requires <code>task$objective=&quot;reml&quot;</code>. <code>output$inverse=1</code> is not
+<p><code>solve$method=&quot;pcg&quot;</code> currently requires <code>method$objective=&quot;reml&quot;</code>. <code>output$inverse=1</code> is not
 available because it requests the LDLT/Takahashi selected inverse. Use
 <code>output$inverse=0</code> for the factorization-free fit, or request
 <code>output$inverse=2</code> only when an explicit full inverse is genuinely needed and
@@ -716,9 +716,9 @@ matrices for which the preconditioner is weak.</p>
 <td>Iterative PCG</td>
 </tr>
 <tr>
-<td>`B0(\log</td>
+<td>`@9(\log</td>
 <td>C</td>
-<td>)B0`</td>
+<td>)@9`</td>
 <td>Factor pivots</td>
 </tr>
 <tr>
@@ -734,7 +734,7 @@ matrices for which the preconditioner is weak.</p>
 <td>Approximate determinant/traces</td>
 </tr>
 <tr>
-<td>ML (<code>task$objective=&quot;ml&quot;</code>)</td>
+<td>ML (<code>method$objective=&quot;ml&quot;</code>)</td>
 <td>Yes</td>
 <td>Yes</td>
 <td>No</td>

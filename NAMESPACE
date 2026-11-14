@@ -8,8 +8,10 @@ export(
        )
 
 ## FUN_main
-export(mmes, vsm,
-       mmes_control,
+export(mmes, vsm, nbinom2, zipoisson, ordinal, multinomial,
+       mmes_control, mmes_method, parameter, curve_term,
+       nonlinear_curve,
+       profile_nonlinear, boot_mmes,
        generate_mme_workload, mme_workload_grid,
        run_mme_benchmark, analyze_mme_crossovers, profile_mme_workload,
        mmer, vsr,
@@ -26,7 +28,7 @@ export( # small matrices constructors
        # mmes covariance functions
        usr, dsr, csr, atr,  
        # mmer DEPRECATED
-        vpredict, vs        
+        vs
        )
 
 ## FUN_spatial
@@ -35,7 +37,7 @@ export( spl2Dc,spl2Dmats,tpsmmbwrapper)
 ## FUN_stats
 export( 
        corImputation,
-       r2, postPEV, postVarU
+       r2, postPEV, postVarU, post_nonlinear
        )
 
 ## FUN_relationships
@@ -57,12 +59,33 @@ export(
        randef)
 
 # S3 METHODS mmes
-S3method(vpredict, mmes)
+export(vcDelta)
+S3method(vcDelta, mmes)
+S3method(vcDelta, mmes.nonlinear)
 
 # S3 METHODS mmes
 S3method(anova, mmes)
+S3method(anova, mmes.nonlinear)
+S3method(AIC, mmes.specification)
+S3method(AIC, mmes.nonlinear)
+S3method(BIC, mmes.specification)
+S3method(BIC, mmes.nonlinear)
+S3method(coef, mmes.nonlinear)
+S3method(confint, mmes.nonlinear)
+S3method(fitted, mmes.nonlinear)
+S3method(logLik, mmes.nonlinear)
+S3method(nobs, mmes.nonlinear)
+S3method(predict, mmes.nonlinear)
+S3method(print, mmes.nonlinear)
+S3method(print, summary.mmes.nonlinear)
+S3method(residuals, mmes.nonlinear)
+S3method(simulate, mmes.nonlinear)
+S3method(summary, mmes.nonlinear)
+S3method(vcov, mmes.nonlinear)
+S3method(vcov, mmes.glmm.laplace)
 S3method(coef, mmes)
 S3method(fitted, mmes)
+S3method(logLik, mmes)
 S3method(plot, mmes)
 S3method(predict, mmes)
 S3method(print, predict.mmes)
@@ -70,6 +93,7 @@ S3method(print, residuals.mmes)
 S3method(print, fitted.mmes)
 S3method(print, coef.mmes)
 S3method(print, summary.mmes)
+S3method(print, mmes.glmm.laplace)
 S3method(print, wald.mmes)
 S3method(print, mmesSolve)
 S3method(print, sommer_mmes_control)
@@ -77,6 +101,21 @@ S3method(print, sommer_mme_benchmark)
 S3method(print, sommer_mme_crossover)
 S3method(print, sommer_mme_profile)
 S3method(residuals, mmes)
+S3method(simulate, mmes.glmm.laplace)
+S3method(coef, mmes.specification)
+S3method(fitted, mmes.specification)
+S3method(residuals, mmes.specification)
+S3method(predict, mmes.specification)
+S3method(logLik, mmes.specification)
+S3method(nobs, mmes.specification)
+S3method(vcov, mmes.specification)
+S3method(confint, mmes.specification)
+S3method(anova, mmes.specification)
+S3method(vcDelta, mmes.specification)
+S3method(simulate, mmes.specification)
+S3method(summary, mmes.specification)
+S3method(print, mmes.specification)
+S3method(print, summary.mmes.specification)
 S3method(summary, mmes)
 S3method(summary, mmer)
 S3method("[", binm)
@@ -105,10 +144,11 @@ S3method("[", binm)
 ### extra suggested by CRAN
   importFrom("grDevices", "col2rgb", "colorRampPalette", "gray.colors",
              "rgb","dev.cur", "dev.size", "xy.coords", "topo.colors")
-  importFrom("stats", "reformulate", "as.formula", "cov", "density", "gaussian", "glm",
+  importFrom("stats", "AIC", "BIC", "reformulate", "as.formula", "cov", "density", "gaussian", "glm",
              "lm", "median", "optimize", "pbeta", "pchisq","pnorm", "predict",
              "printCoefmat", "qqnorm", "smooth.spline", "var", "rnorm",
              "model.matrix","na.omit", "p.adjust","kmeans","dist", "runif",
              "nobs", "ppoints", "sd", "model.frame", "model.response", "na.pass",
              "cor", "optim", "rchisq","quantile","deriv","terms.formula",
-             "aggregate","pf","terms", "reshape","ave", "plogis", "qlogis")
+             "aggregate","pf","terms", "reshape","ave", "plogis", "qlogis",
+             "simulate", "residuals")

@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Theory: how sommer parameterizes and optimizes covariance structures</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <p>This vignette is written like a short book. Each chapter builds on the
@@ -174,6 +174,18 @@ shape with respect to working parameter \(k\).</li>
 </ul>
 <p>\newpage</p>
 <h1 id="chapter-1-the-linear-mixed-model-and-henderson-s-equations">Chapter 1: The linear mixed model and Henderson’s equations</h1>
+<p><strong>Nonlinear extension.</strong> Traditional <code>nonlinear_curve()</code> models reuse these
+covariance descriptors but do not reuse linear coefficient-system inference
+formulas unchanged. <code>post_nonlinear()</code> reconstructs exact Gaussian or
+Laplace marginal curvature after fitting and propagates it to natural
+parameters with a delta method. It keeps inverse conditional mode curvature
+separate from the empirical Bayes approximate PEV that adds estimated-parameter
+mode sensitivity. Reduced-rank uncertainty is restored from the proper latent
+coordinates; singular full covariance is never inverted. Numerical choices
+use <code>inference</code> in <code>mmes_control()</code>. No Hessian inverse or PEV
+is computed during fitting. See <code>?post_nonlinear</code> and the
+<a href="sommer.glmm.theory.Rmd">GLMM theory vignette</a> for prediction estimands and
+limitations of local approximations.</p>
 <h2 id="1-1-the-model">1.1 The model</h2>
 <pre><code class="language-r">mmes(fixed = y ~ 1, random = ~ vsm(...), rcov = ~ vsm(...), data = ...)
 </code></pre>

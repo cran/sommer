@@ -5,7 +5,7 @@ out <- list(modules = structure(list(id = c("model", "task", "formulation",
 "representation", "solve", "logdet", "score", "curvature", "update", 
 "proposal", "convergence", "output", "execution", "diagnostics", 
 "compatibility"), responsibility = c("Build model designs, covariance descriptors, weights and observation indexing.", 
-"Select Gaussian estimation, outer PQL or known-covariance solving.", 
+"Select Gaussian estimation, outer PQL or Laplace GLMM fitting, or known-covariance solving.",
 "Select coefficient-space Henderson or observation-space direct inversion.", 
 "Build equivalent equations, sufficient statistics and structured operators.", 
 "Solve linear systems through a backend-specific operator contract.", 
@@ -177,9 +177,9 @@ out <- list(modules = structure(list(id = c("model", "task", "formulation",
     "Henderson REML with solver='pcg'.", "Henderson REML with solver='pcg'.", 
     "Mode 1: deterministic Henderson. Mode 2: small systems recommended.", 
     "output$inverse>0 for fitted PEV extraction.", "none: Gaussian Henderson, including compatible PCG, ML/REML and recovery paths.", 
-    "FALSE: Gaussian Henderson saddlePoint='force', output$inverse=0.", 
+    "FALSE: Gaussian Henderson saddlePoint='force', output$inverse=0; or direct fitting, omitting prepared post-fit covariance inputs.",
     "Model-dependent validation.", "CHOLMOD, output$inverse=1, current eligible factor; no saddle-point.", 
-    "Full inverse output (output$inverse=2).", "Henderson path unless stated otherwise.", 
+    "Full inverse output (output$inverse=2), or direct postPEV diagonal panels.", "Henderson path unless stated otherwise.",
     "Henderson path unless stated otherwise.", "Henderson fitting, CUDA-enabled build, usable NVIDIA/CUDA libraries.", 
     "Henderson fitting, CUDA-enabled build, usable NVIDIA/CUDA libraries.", 
     "Model-dependent validation.", "Model-dependent validation.", 
@@ -480,7 +480,7 @@ out <- list(modules = structure(list(id = c("model", "task", "formulation",
     ), result = c("Choose known solving or covariance estimation.", 
     "Known-covariance matrix-free PCG; no estimation or inverse output.", 
     "Inspect family.", "control.task.pql owns outer convergence; control.convergence owns inner convergence.", 
-    "Select equation domain.", "ai_reml_direct_sp2: ML/REML, output$inverse=0/2, no Henderson backend choice.", 
+    "Select equation domain.", "ai_reml_direct_sp2: ML/REML, output$inverse=0/2, no Henderson backend choice; observation-space predict/postPEV from retained covariance inputs.",
     "Select deterministic factorization or REML PCG.", "Iterative solves + SLQ logdet + stochastic score traces; REML, output$inverse=0/2.", 
     "Exact factorization-based evaluation; ML/REML, output$inverse=0/1/2.", 
     "Ordinary, compression, rotation, latent RR, factor augmentation or saddle-point, subject to cross-gates.", 
@@ -503,6 +503,24 @@ out <- list(modules = structure(list(id = c("model", "task", "formulation",
 "join", "join")), class = "data.frame", row.names = c(NA, 17L
 )))
 out$controls <- out$controls[out$controls$path != "control.output.pev", , drop=FALSE]
+out$controls <- rbind(out$controls, data.frame(
+  path="control.curvature.assembly", module="curvature",
+  values="sensitivity, augmented-working.", default="sensitivity",
+  requires="Gaussian identity-link deterministic Henderson fit with full-precision random terms.",
+  excludes="Direct, PCG, PQL/Laplace, conditional equations, factor scores and zero-specific latent reduced rank.",
+  fallback="Explicit eligibility or workspace error; no silent change of assembly.",
+  effect="Select the existing sensitivity assembly or exact prior-shifted coefficient-space working-variate absorption using the same joint factorization. No random observation working-variate matrix is formed.",
+  source="src/mme_ai_augmented.h, src/ai_mme_sp2.cpp",
+  status="supported", previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path="control.score.denseCrossproduct", module="score",
+  values="auto, off, force; TRUE/FALSE aliases.", default="auto",
+  requires="Gaussian normal Henderson equations with deterministic LDLT/CHOLMOD, diagonal effective residual precision and a diagonal residual derivative.",
+  excludes="Direct, PCG, PQL, compressed, saddle-point, conditional and latent reduced-rank equations.",
+  fallback="Auto preserves the legacy row-product path outside dense-row cost and workspace gates; off restores it; force bypasses cost gates, not structural or memory checks.",
+  effect="Use an exact weighted sparse Gram product for dense designs instead of materializing duplicate row-outer-product triplets; coefficient solvers, traces and AI are unchanged.",
+  source="src/mme_dense_score.h, src/ai_mme_sp2.cpp",
+  status="experimental", previous="new"))
 out$controls$values[out$controls$path == "control.representation.equations"] <-
   "normal, saddle-point, conditional."
 out$controls$effect[out$controls$path == "control.representation.equations"] <-
@@ -523,6 +541,98 @@ out$controls <- rbind(out$controls, data.frame(
   effect="Fit a full-rank subset while preserving original coefficient names; aliased coefficients are zero constraints, not independently estimated effects.",
   source="R/FUN_fixed_rank.R, src/mme_fixed_rank.cpp",
   status="supported", previous="new"))
+out$controls$effect[out$controls$path == "control.representation.sparseFactors"] <- paste(
+  out$controls$effect[out$controls$path == "control.representation.sparseFactors"],
+  "Auto also keeps complete-grid AR(1)/AR(p)/ANTE separable residual precisions banded, so grid residual blocks are assembled and differentiated as sparse Kronecker bands; off restores dense grid blocks.")
+out$controls <- rbind(out$controls, data.frame(
+  path="control.representation.gridAugment", module="representation",
+  values="auto, off, force; TRUE/FALSE aliases.", default="auto",
+  requires="Gaussian identity-link Henderson REML with LDLT/CHOLMOD and a separable gridded residual (vsm/dsumm of AR(p)/ANTE/diagonal factors over contiguous levels) whose blocks have missing cells.",
+  excludes="ML, PCG, PQL/Laplace, weights, W/H residual transforms, rotation, factor scores, conditional FA and saddle-point equations.",
+  fallback="Auto skips ineligible models and very sparse grids (fewer than half of the cells observed); force stops with the eligibility reason.",
+  effect="Append one zero-response row and one dummy fixed effect per missing grid cell so every residual block is a complete banded Kronecker precision. The REML likelihood, variance components, BLUEs/BLUPs and their covariances are unchanged; public outputs are mapped back to the observed design.",
+  source="R/FUN_grid_augment.R, src/ai_mme_sp2.cpp, src/mme_em.h",
+  status="experimental", previous="new"))
+laplaceConstraintRow <- out$controls$path == "mmes.vcc"
+out$controls$effect[laplaceConstraintRow] <- paste0(
+  out$controls$effect[laplaceConstraintRow],
+  " Native Laplace expands independent random-covariance coordinates and pulls back scores; family parameters are excluded, and uncertainty remains post-fit.")
+laplaceSetupRow <- out$controls$path == "control.output.setup"
+out$controls$effect[laplaceSetupRow] <- paste0(
+  out$controls$effect[laplaceSetupRow],
+  " Native Laplace returns prepared inputs and vcParams without fitting, including actual Gaussian residual parameters when requested.")
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.method", module="task",
+  values="pql, laplace.", default="pql",
+  requires="Laplace: binomial(logit/probit/cloglog), Poisson(log), zero-inflated Poisson with an intercept-only or fixed-effects formula logit component, NB2(log), Gaussian(identity), Gamma(log), ordinal(logit/probit) or nominal multinomial(softmax), including categorical familym and grouped binomial trials; ML objective, Henderson formulation and supported CovarianceFactor v2 random structures.",
+  excludes="Laplace excludes direct formulation and non-Gaussian observation-residual dependence. Structured rcov, W and weights metadata apply only to Gaussian observation blocks, whose residual descriptor replaces Gaussian family dispersion. vcc supports random covariance parameters only, not residual or family parameters.",
+  fallback="PQL remains the default; unsupported Laplace models stop with an eligibility error.",
+  effect="Select the GLMM estimator. Native Laplace fitting uses preparation-only designs, cached CovarianceFactor/relationship precisions and observation-level scalar/category-block likelihoods. Scalar, ordinal and mixed nominal outer scores are analytic, including mode/determinant dependence; numeric scores remain optional. Random-effect semantics remain explicit, without automatic independent category expansion. Correlated link-scale processes reuse random covariance descriptors. Population means and post-fit SE use structured covariance, relationship precision and actual design loadings; unseen covariance/relationship coordinates require a represented fitted basis. Nominal integration supports up to four categories with deterministic rule-agreement checks. Numerical-Hessian uncertainty and joint fixed/random PEV are calculated only after fitting through vcov(), summary(), predict(se.fit=TRUE) or postPEV(); Laplace requires output$inverse=0. PQL continues through the existing sommer engines.",
+  source="R/FUN_glmm.R, R/FUN_glmm_latent.R, R/mmes.R", status="experimental", previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.backend", module="task",
+  values="auto, random, observation.", default="auto",
+  requires="Native Laplace ML; formulation='henderson' remains the public preparation interface.",
+  excludes="Non-default backend is rejected for PQL; unrelated Gaussian solve$backend controls do not select Laplace algebra.",
+  fallback="Auto uses observation space for substantially smaller predictor systems with dense random coupling and sufficient workspace; otherwise random. Explicit requests never fall back.",
+  effect="Interchangeable C++ mode/gradient factor/solve operations for the same Laplace approximation, including signed/block curvature. Observation covariance/root and solve panels are memory-budgeted; no random-effect Hessian is formed. Post-fit PEV and prediction use operation-local mode/Schur solves. Selection/work appear under executionPlan$glmm$backend.",
+  source="src/mme_glmm_system.h, R/FUN_glmm_system.R", status="experimental", previous="new"))
+out$controls <- rbind(out$controls,data.frame(
+  path=paste0("control.task.glmm.",c("warmStart","gradient","trace","blocks")),
+  module="task",values=c("auto, off, on.","analytic, numeric.",
+    "panels, selected.","off, on."),
+  default=c("auto","analytic","panels","off"),
+  requires="Native Laplace ML.",
+  excludes=c("PQL; auto excludes nonconcave ZIP conditional likelihood.",
+    "Non-default choices are rejected for PQL.",
+    "Explicit selected requires the random-space backend.",
+    "Explicit on requires the random-space backend."),
+  fallback=c("Failed warm modes retry the zero start; explicit on cold-verifies ZIP.",
+    "Numeric is an explicit central-difference reference option.",
+    "Unavailable selected entries are contracted with exact bounded solve panels.",
+    "Global factorization remains the default; no approximate coupling removal."),
+  effect=c("Reuse a successful conditional mode for changed outer proposals without relaxing convergence.",
+    "Native analytic outer scores include mixed nominal third-cumulant contractions, nuisance and covariance derivatives.",
+    "Exact Takahashi inverse-subset contractions reuse the accepted mode factor; not public SE or PEV.",
+    "Factor exact connected components of the mode Hessian independently; rebuild membership when coupling changes."),
+  source="src/mme_glmm_acceleration.h, src/mme_glmm_system.h, R/FUN_glmm.R",
+  status="experimental",previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.familyParameters", module="task",
+  values="Named list: theta, dispersion, zeroInflation or ordinal thresholds and estimate; trait-named nested lists for supported familym families.",
+  default="list()", requires="Native linear or nonlinear Laplace NB2 shape, Gaussian/Gamma dispersion, zero-inflated Poisson structural-zero probability or ordinal cutpoints (trait-nested in familym).",
+  excludes="Non-empty settings are rejected by PQL and by fixed-parameter binomial/Poisson families.",
+  fallback="Estimated by default; estimate=FALSE fixes the value. Unknown/invalid settings error.",
+  effect="Jointly estimate or fix per-family shape, dispersion, zero-inflation probability or ordered cutpoints with full marginal scores; estimates count in npar and AIC/BIC. Ordinal estimation removes only the existing intercept column and initializes unsupplied cutpoints from retained cumulative frequencies; fixed cutpoints require explicit thresholds and retain the formula intercept.",
+  source="R/FUN_glmm_families.R, src/mme_glmm_family.h", status="experimental", previous="new"))
+laplaceMemoryRow <- out$controls$path == "control.execution.denseMemoryMB"
+out$controls$effect[laplaceMemoryRow] <- paste0(
+  out$controls$effect[laplaceMemoryRow],
+  " Native Laplace checks dense derivative panels, ordinal category matrices and post-fit covariance/Jacobian workspaces against this budget; sparse precision, derivative blocks and factor fill are not a total-memory guarantee.")
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.maxit", module="task",
+  values="Positive integer.", default="1000L",
+  requires="Used by the native outer Laplace likelihood optimizer.",
+  excludes="Ignored by PQL.",
+  fallback="The optimizer stops at the requested iteration limit or convergence.",
+  effect="Set the maximum outer iterations for native Laplace likelihood optimization.",
+  source="R/FUN_glmm.R", status="experimental", previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.modeMaxit", module="task",
+  values="Positive integer.", default="100L",
+  requires="Used by the native random-effect mode solver.",
+  excludes="Ignored by PQL.",
+  fallback="An invalid or non-converged mode invalidates the outer likelihood evaluation.",
+  effect="Set the maximum Newton iterations for each random-effect mode solve.",
+  source="src/mme_glmm_laplace.cpp", status="experimental", previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path="control.task.glmm.modeTol", module="task",
+  values="Positive finite number.", default="1e-8",
+  requires="Used by the native random-effect mode solver.",
+  excludes="Ignored by PQL.",
+  fallback="An invalid or non-converged mode invalidates the outer likelihood evaluation.",
+  effect="Set the score tolerance for random-effect mode convergence.",
+  source="src/mme_glmm_laplace.cpp", status="experimental", previous="new"))
 out$decisions <- rbind(out$decisions, data.frame(
   id="conditional-fa", parent="henderson",
   condition="representation$equations='conditional' or update$method='conditional-fa': eligible Gaussian FA REML model.",
@@ -530,5 +640,238 @@ out$decisions <- rbind(out$decisions, data.frame(
   modules="representation, update"))
 out$edges <- rbind(out$edges, data.frame(from="henderson", to="conditional-fa", kind="branch"),
   data.frame(from="conditional-fa", to="outputs", kind="join"))
+out$controls <- rbind(out$controls, data.frame(
+  path=c("mmes.nonlinear", paste0("control.task.nonlinear.",
+    c("optimizer", "gradient", "initialization", "start"))),
+  module=c("model", rep("task", 4L)),
+  values=c("NULL or nonlinear_curve().", "nlminb.", "analytic.",
+    "auto, supplied.", "NULL or finite named natural-scale curve parameters."),
+  default=c("NULL", "nlminb", "analytic", "auto", "NULL"),
+  requires="Traditional nonlinear curve, existing native response family/link or familym mixture, ML, Henderson, additive Gaussian effects and/or independent or jointly correlated random curve parameters, independent homogeneous Gaussian residuals.",
+  excludes="REML, PQL/other GLMM fitting controls except familyParameters, direct/solve mode, structured residuals, W/weights, covPar, cross-covariance with ordinary additive effects and fit-time inference.",
+  fallback="No fallback. Unsupported curves, controls, layouts and non-finite evaluations fail explicitly.",
+  effect=c("Add a shared native exponential, logistic or saturation link-predictor contribution. Exact Gaussian integration when applicable, otherwise complete family-aware Laplace ML, RR maps and serializable point output.",
+    "Jointly optimize ordinary fixed, curve, random covariance and family nuisance coordinates.",
+    "Use explicit analytic curve and likelihood derivatives with complete Laplace scores; no numerical-gradient fallback.",
+    "Use deterministic data-based starts or require supplied starts. No random-number state is consumed.",
+    "Supply positive asymptote/rate/half and an unconstrained logistic midpoint. Positive parameters are optimized on the log scale."),
+  source="R/FUN_nonlinear_model.R, R/FUN_nonlinear_paths.R, R/FUN_nonlinear_fit.R, src/mme_nonlinear_gaussian.h, src/mme_nonlinear_covariance.h",
+  status="experimental", previous="new"))
+out$controls <- rbind(out$controls, data.frame(
+  path=paste0("control.task.nonlinear.", c("mode.maxIters", "mode.scoreTol",
+    "mode.stepTol", "mode.warmStart", "mode.starts", "population.order",
+    "population.maxOrder", "population.tol")),
+  module="task",
+  values=c("Positive integer.", "Positive finite number.", "Positive finite number.",
+    "off.", "deterministic.", "Integer >=2.", "Integer >=2*order, <=512.",
+    "Positive finite number."),
+  default=c("100", "1e-8", "1e-8", "off", "deterministic", "20", "160", "1e-7"),
+  requires="A nonlinear Laplace model, including independent or joint Gaussian curve parameters.",
+  excludes="Warm starts, stochastic starts and inference. Joint population quadrature must fit the declared workspace budget.",
+  fallback="Fail explicitly on mode failure or quadrature disagreement.",
+  effect=c("Bound safeguarded exact-Hessian conditional mode iterations.",
+    "Require a scaled conditional-score tolerance.",
+    "Detect a stalled mode above score tolerance.",
+    "Keep outer objective deterministic and independent of optimizer history.",
+    "Compare zero and +/-0.5 curve-coordinate starts, in latent coordinates for RR.",
+    "Initial Gaussian population quadrature order.",
+    "Maximum order for quadrature agreement.",
+    "Require relative-scaled agreement between successive quadrature rules."),
+  source="R/FUN_nonlinear_paths.R, R/FUN_nonlinear_methods.R, src/mme_nonlinear_mode.h",
+  status="experimental", previous="new"))
+out$decisions <- rbind(out$decisions, data.frame(
+  id="nonlinear-gaussian", parent="model",
+  condition="nonlinear=nonlinear_curve(...), native response family/link or mixed-family ML with additive effects and/or independent or jointly correlated random curve parameters.",
+  result="Shared traditional link-predictor contribution, exact Gaussian or complete family-aware Laplace integration, latent RR maps and analytic scores; uncertainty is explicitly post-fit through post_nonlinear().",
+  modules="model, task, convergence, execution"))
+out$edges <- rbind(out$edges,
+  data.frame(from="model", to="nonlinear-gaussian", kind="branch"),
+  data.frame(from="nonlinear-gaussian", to="outputs", kind="join"))
+out$controls <- rbind(out$controls,data.frame(
+  path=paste0("control.task.nonlinear.inference.",
+    c("step","derivativeTol","curvatureTol","maxCondition")),
+  module="task",values=c("Positive, <0.1.","Positive, <1.","Positive, <1.",">1."),
+  default=c("1e-4","5e-3","1e-8","1e10"),
+  requires="Explicit nonlinear post-fit inference on a converged, identifiable regular fit.",
+  excludes="Fit-time uncertainty, automatic nonlinear-term selection and uncalibrated boundary tests.",
+  fallback="Fail explicitly on derivative disagreement, invalid curvature or memory admission.",
+  effect=c("Relative central-difference step for post-fit score, mode and prediction derivatives.",
+    "Successive h and h/2 derivative agreement tolerance.",
+    "Minimum relative eigenvalue of standardized observed information.",
+    "Maximum standardized observed-information condition number."),
+  source="R/FUN_nonlinear_inference.R, R/FUN_nonlinear_paths.R",
+  status="experimental",previous="new"))
+nonlinearProfileRow <- out$controls$path=="control.diagnostics.profile"
+out$controls$requires[nonlinearProfileRow] <- paste(
+  out$controls$requires[nonlinearProfileRow],
+  "Traditional nonlinear fits support force for preparation/outer/result timings.")
+out$controls$effect[nonlinearProfileRow] <- paste(
+  out$controls$effect[nonlinearProfileRow],
+  "profile_nonlinear() separately measures inclusive nonlinear kernels without refitting.")
+nonlinearMemoryRow <- out$controls$path=="control.execution.denseMemoryMB"
+out$controls$effect[nonlinearMemoryRow] <- paste(
+  out$controls$effect[nonlinearMemoryRow],
+  "Nonlinear Hessian assembly checks a conservative sparse-component factor-fill bound; not a process-wide RSS cap.")
 out
+}
+
+# Shared projection of private transport metadata onto the breaking public API.
+# Multiple private consumers of one public setting produce just one catalog row.
+.mmes_public_control_defaults <- function(control=mmes_control()){
+  public <- attr(control,"publicArguments")
+  numerical <- intersect(names(public),names(control))
+  public[numerical] <- unclass(control)[numerical]
+  public
+}
+
+.mmes_public_catalog <- function(){
+  private <- .mmes_capabilities()
+  map <- stats::setNames(private$controls$path, private$controls$path)
+  map["mmes.nonlinear"] <- "mmes.curves"
+  map["control.task.mode"] <- "method.task"
+  map["control.task.objective"] <- "method.objective"
+  map["control.task.glmm.method"] <- "method.integration"
+  map <- sub("^control.task.pql.", "control.working.", map)
+  names(map) <- private$controls$path
+  for(module in c("population", "inference"))
+    map <- stats::setNames(sub(paste0("^control.task.nonlinear.", module, "."),
+      paste0("control.", module, "."), map), names(map))
+  replacements <- c(
+    "control.task.glmm.backend"="control.likelihood.backend",
+    "control.task.glmm.warmStart"="control.mode.warmStart",
+    "control.task.glmm.trace"="control.likelihood.trace",
+    "control.task.glmm.blocks"="control.likelihood.blocks",
+    "control.task.glmm.familyParameters"="mmes.familyParameters",
+    "control.task.glmm.maxit"="control.optimizer.maxit",
+    "control.task.glmm.gradient"="control.optimizer.gradient",
+    "control.task.nonlinear.optimizer"="control.optimizer.algorithm",
+    "control.task.nonlinear.gradient"="control.optimizer.gradient",
+    "control.task.nonlinear.start"="mmes.start",
+    "control.task.glmm.modeMaxit"="control.mode.maxit",
+    "control.task.glmm.modeTol"="control.mode.tol",
+    "control.task.nonlinear.mode.maxIters"="control.mode.maxit",
+    "control.task.nonlinear.mode.scoreTol"="control.mode.tol",
+    "control.task.nonlinear.mode.stepTol"="control.mode.stepTol",
+    "control.task.nonlinear.mode.warmStart"="control.mode.warmStart",
+    "control.task.nonlinear.mode.starts"="control.mode.starts",
+    "control.task.nonlinear.initialization"=NA_character_)
+  map[names(replacements)] <- replacements
+  public <- private$controls
+  public$path <- unname(map[public$path])
+  public <- public[!is.na(public$path) & !duplicated(public$path), , drop=FALSE]
+  public$module[startsWith(public$path, "control.")] <-
+    sub("^control\\.([^.]+).*", "\\1",
+      public$path[startsWith(public$path, "control.")])
+  public$module[startsWith(public$path, "method.")] <- "method"
+  public$module[startsWith(public$path, "mmes.")] <- "model"
+  add <- function(path, values, effect){
+    row <- public[1L, , drop=FALSE]
+    row[1L, ] <- ""
+    row$path <- path
+    row$module <- if(startsWith(path, "method.")) "method" else "model"
+    row$values <- values
+    row$effect <- effect
+    row$default <- "list()"
+    row$requires <- "A supported model specification."
+    row$excludes <- "Unsupported models or combinations error explicitly."
+    row$fallback <- "No silent statistical approximation change."
+    row$source <- "R/FUN_model_interface.R"
+    row$status <- "supported"
+    public <<- rbind(public, row)
+  }
+  add("method.approximation", "auto, pql, likelihood.",
+    "Auto preserves Gaussian REML and non-Gaussian mixed PQL with REML Gaussian working fits; this is not exact GLMM REML.")
+  add("control.optimizer.scoreTol", "NULL or positive finite number.",
+    "Set the nonlinear specification outer score convergence certificate; NULL uses 0.001.")
+  public$module[public$path=="control.optimizer.scoreTol"] <- "optimizer"
+  public$default[public$path=="control.optimizer.scoreTol"] <- "NULL"
+  public$requires[public$path=="control.optimizer.scoreTol"] <-
+    "Nonlinear specification fitting."
+  public$excludes[public$path=="control.optimizer.scoreTol"] <-
+    "Native mixed curves and linear models."
+  add("mmes.parameters", "Named list of parameter() declarations.",
+    "Declare unknown nonlinear parameters separately from observed data and named native curves.")
+  for(name in c("parameters", "curves", "start", "method", "familyParameters"))
+    if(!paste0("mmes.",name) %in% public$path)
+      add(paste0("mmes.",name), "Validated model specification.",
+        "Declare model structure independently of numerical controls.")
+  public$values[public$path=="mmes.curves"] <-
+    "Named list containing a nonlinear_curve() specification."
+  public$effect[public$path=="mmes.curves"] <- paste(
+    "Reference one named curve with curve_term('name') in the fixed formula.",
+    "Additive random effects and random curve-parameter deviations are distinct declarations.")
+  public$values[public$path=="mmes.start"] <-
+    "NULL, named natural-scale starts, or list(parameters=...) or list(coefficients=...)."
+  public$values[public$path=="control.optimizer.gradient"] <- "auto, analytic, central."
+  public$effect[public$path=="control.optimizer.gradient"] <- paste(
+    "Auto retains analytic scores on native curve and linear Laplace paths,",
+    "without changing REML/PQL defaults, and selects the reported numerical",
+    "method on the reference expression route.",
+    "Explicit analytic is rejected on reference expression routes rather than silently replaced by numerical derivatives.",
+    "Native curves reject explicit central.")
+  public$fallback[public$path=="control.optimizer.gradient"] <-
+    "Unsupported explicit derivative requests error; auto records the selected method."
+  public$excludes[public$path=="control.optimizer.gradient"] <-
+    "Explicit analytic on reference expressions; explicit central on native curves."
+  public$values[public$path=="control.mode.warmStart"] <- "auto, off, on; nonlinear modes reject on."
+  public$requires[public$path=="control.mode.warmStart"] <-
+    "Conditional-mode fitting; auto preserves the selected engine's historical reuse policy."
+  public$effect[public$path=="control.mode.warmStart"] <- paste(
+    "Single owner of conditional-mode reuse. Auto selects native GLMM auto reuse",
+    "and deterministic cold nonlinear modes (off), preserving both effective defaults.",
+    "Explicit off restores cold starts; nonlinear explicit on is rejected.",
+    "Native GLMM failed warm modes retry zero, with existing ZIP cold-verification safeguards.")
+  public$excludes[public$path=="control.mode.warmStart"] <-
+    "Explicit on for nonlinear modes; unrelated PQL working-fit and linear-solve reuse have their own distinct settings."
+  public$fallback[public$path=="control.mode.warmStart"] <-
+    "Auto resolves by mode engine; unsupported explicit requests error."
+  public$requires[public$path=="control.mode.stepTol"] <-
+    "Nonlinear conditional-mode convergence only."
+  public$excludes[public$path=="control.mode.stepTol"] <-
+    "Non-default values on native GLMM modes error; those modes use mode$tol."
+  public$values[public$path=="method.integration"] <- "auto, exact, laplace."
+  public$effect[public$path=="method.integration"] <- paste(
+    "Auto retains PQL for non-Gaussian mixed models.",
+    "Explicit Laplace requires ML and supported Henderson models;",
+    "exact non-Gaussian mixed integration and PQL with explicit integration are rejected.")
+  public$effect[public$path=="control.optimizer.maxit"] <- paste(
+    "NULL retains the selected engine's iteration limit (Gaussian 30, linear Laplace 1000).",
+    "A supplied value sets the outer limit; do not also set a conflicting convergence$maxIters.")
+  public$requires[public$path %in% c("control.optimizer.gradient",
+    "control.optimizer.algorithm", "control.optimizer.maxit")] <-
+    "Supported optimizer path; Gaussian covariance engines retain AI/update modules."
+  public$excludes[public$path=="mmes.curves"] <- paste(
+    "Native curves require ML and Henderson; PQL, REML, direct and solve",
+    "are unsupported.")
+  defaults <- list(control=.mmes_public_control_defaults(),
+    method=unclass(mmes_method()))
+  for(i in seq_len(nrow(public))){
+    parts <- strsplit(public$path[i],".",fixed=TRUE)[[1L]]
+    if(parts[1L] %in% names(defaults)){
+      value <- Reduce(function(x,part) x[[part]],parts,defaults)
+      public$default[i] <- paste(deparse(value),collapse="")
+    }else if(parts[1L]=="mmes" && parts[2L] %in% names(formals(mmes))){
+      value <- paste(deparse(formals(mmes)[[parts[2L]]]),collapse="")
+      if(nzchar(value)) public$default[i] <- value
+    }
+  }
+  stopifnot(!anyDuplicated(public$path), !any(startsWith(public$path,"control.task.")))
+  modules <- private$modules
+  modules <- modules[!modules$id %in% c("task","compatibility"),,drop=FALSE]
+  responsibilities <- c(
+    method="Declare objective, integration, approximation and task.",
+    optimizer="Set outer optimizer policy, independently of Gaussian AI updates.",
+    mode="Control conditional-mode convergence and starts.",
+    working="Control PQL outer working fits.",
+    likelihood="Select exact native likelihood execution policy.",
+    population="Control population quadrature accuracy.",
+    inference="Control post-fit nonlinear uncertainty.")
+  for(module in names(responsibilities)){
+    row <- modules[1L,,drop=FALSE]
+    row$id <- module
+    row$responsibility <- responsibilities[[module]]
+    row$contract <- "Validated public declaration; model-specific compatibility is checked during fitting."
+    modules <- rbind(modules,row)
+  }
+  list(modules=modules, controls=public, map=map)
 }

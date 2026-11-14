@@ -9,6 +9,174 @@ library(sommer)
 #   family = binomial(),
 #   control = mmes_control(update = list(blendWeight = 0)))
 
+## ----direct-pql-call, eval=FALSE----------------------------------------------
+# fit_direct <- mmes(outcome ~ treatment,
+#   random = ~ subject, data = dat, family = poisson(),
+#   control = mmes_control(formulation = "direct",
+#     working = list(maxit = 30, tol = 1e-6)))
+# summary(fit_direct)
+# fitted(fit_direct, type = "link")
+
+## ----eval=FALSE---------------------------------------------------------------
+# predict(fit_direct, D="subject", VarU=FALSE, sed=TRUE, pairwise=TRUE)
+# fit_direct <- postPEV(fit_direct, mode=1) # diagonal coefficient error covariance
+# # postPEV(fit_direct, mode=2) returns full joint coefficient error covariance
+
+## ----laplace-call, eval=FALSE-------------------------------------------------
+# fit_laplace <- mmes(
+#   outcome ~ treatment,
+#   random = ~ subject,
+#   data = dat,
+#   family = binomial(),
+#   method = mmes_method(objective = "ml", integration = "laplace")
+# )
+# summary(fit_laplace)
+# fit_laplace$covParNative
+
+## ----laplace-backend, eval=FALSE----------------------------------------------
+# control <- mmes_control(
+#   likelihood = list(backend = "auto"),
+#   execution = list(denseMemoryMB = 1000))
+# fit <- mmes(count ~ treatment, random = ~ plant,
+#   data = dat, family = poisson(), control = control,
+#   method = mmes_method(objective = "ml", integration = "laplace"))
+# fit$executionPlan$glmm$backend
+
+## ----laplace-acceleration, eval=FALSE-----------------------------------------
+# control <- mmes_control(
+#   optimizer = list(gradient = "analytic"),
+#   mode = list(warmStart = "auto"),
+#   likelihood = list(backend = "random",
+#     trace = "selected", blocks = "on"))
+# fit$laplaceDiagnostics$nativeWork
+
+## ----laplace-vcc, eval=FALSE--------------------------------------------------
+# laplace_control <- mmes_control(
+#   diagnostics = list(verbose = FALSE, dateWarning = FALSE))
+# setup_control <- laplace_control
+# setup_control$output$setup <- TRUE
+# setup <- mmes(y ~ x, random = ~ group + block, data = dat,
+#   family = poisson(), control = setup_control,
+#   method = mmes_method(objective = "ml", integration = "laplace"))
+# setup$vcParams
+# fit <- mmes(y ~ x, random = ~ group + block, data = dat,
+#   family = poisson(), method=mmes_method(objective="ml", integration="laplace"), control=laplace_control,
+#   vcc = data.frame(parameter = c(1, 2), group = 1, scale = c(2, 1)))
+
+## ----gaussian-residual-blocks, eval=FALSE-------------------------------------
+# fit <- mmes(y ~ time + x, random = ~ group,
+#   rcov = ~ vsm(ar1m(time), ism(record)),
+#   data = dat, family = gaussian(), method=mmes_method(objective="ml", integration="laplace"), control=laplace_control)
+# 
+# # Covariance between Gaussian traits paired within a record:
+# mixed <- mmes(y ~ trait + trait:x - 1, random = ~ group,
+#   rcov = ~ vsm(usm(trait), ism(record)),
+#   data = dat_long,
+#   family = familym("trait", height = gaussian(), weight = gaussian(),
+#     count = poisson()), method=mmes_method(objective="ml", integration="laplace"), control=laplace_control)
+
+## ----zero-inflated-poisson-call, eval=FALSE-----------------------------------
+# fit_zip <- mmes(
+#   count ~ treatment,
+#   random = ~ subject,
+#   data = dat,
+#   family = zipoisson(pi = 0.1),
+#   method = mmes_method(objective = "ml", integration = "laplace"),
+#   familyParameters = list(zeroInflation = 0.1, estimate = TRUE)
+# )
+# fit_zip$familyParameters
+
+## ----zero-formula-call, eval=FALSE--------------------------------------------
+# fit_zip_formula <- mmes(
+#   count ~ treatment,
+#   random = ~ subject,
+#   data = dat,
+#   family = zipoisson(pi=0.1, zero=~treatment),
+#   method = mmes_method(objective = "ml", integration = "laplace")
+# )
+# fit_zip_formula$zeroCoefficients
+# summary(fit_zip_formula)$zeroCoefficients
+
+## ----native-mixed-call, eval=FALSE--------------------------------------------
+# fit_mixed <- mmes(
+#   outcome ~ trait - 1 + trait:covariate,
+#   random = ~ vsm(usm(trait), ism(subject)),
+#   data = long_data,
+#   family = familym(
+#     "trait", binary = binomial("probit"), counts = nbinom2(theta=2),
+#     positive = Gamma("log"), continuous = gaussian()
+#   ),
+#   method = mmes_method(objective="ml", integration="laplace"),
+#   familyParameters=list(
+#     counts=list(theta=2, estimate=TRUE),
+#     positive=list(dispersion=0.3, estimate=TRUE),
+#     continuous=list(dispersion=1, estimate=FALSE)
+#   )
+# )
+# fit_mixed$familyParameters
+# fit_mixed$dispersion
+
+## ----ordinal-interface, eval=FALSE--------------------------------------------
+# ctrl <- mmes_control()
+# fit_ord <- mmes(rating ~ treatment + offset(exposure),
+#   random = ~ group, data = dat, family = ordinal(), control = ctrl,
+#   method = mmes_method(objective = "ml", integration = "laplace"))
+# fitted(fit_ord)                       # n by K labelled probability matrix
+# predict(fit_ord, newdata = newdat)
+# predict(fit_ord, re.form = NA)         # zero random effects
+# predict(fit_ord, re.form = "population")
+# predict(fit_ord, type = "link")        # latent predictor, not category codes
+# predict(fit_ord, type = "mean")        # coding-dependent expected category
+# summary(fit_ord)$thresholds           # cutpoint uncertainty, post-fit only
+# predict(fit_ord, se.fit = TRUE, cov.fit = TRUE)
+# simulate(fit_ord, nsim = 2, seed = 12)  # ordered factors with original levels
+
+## ----categorical-familym-interface, eval=FALSE--------------------------------
+# fit_mix <- mmes(response ~ trait + trait:x - 1,
+#   random = ~ vsm(ism(group), sigma2 = 0.2),
+#   data = longdata,
+#   family = familym("trait", rating = ordinal(),
+#     choice = multinomial(reference = "3"), count = poisson()),
+#   control = ctrl, method=mmes_method(objective="ml", integration="laplace"))
+# fitted(fit_mix)                         # named list: probability matrices/vectors
+# predict(fit_mix, newdata = newlongdata, type = "response")
+# predict(fit_mix, re.form = NA)           # same list, zero random effects
+# predict(fit_mix, se.fit = TRUE, cov.fit = TRUE, uncertainty = "full")
+# summary(fit_mix)$thresholds             # trait-labelled cutpoint SE, post-fit only
+# postPEV(fit_mix, mode = 1)
+# simulate(fit_mix, nsim = 2, seed = 12)   # original numeric codes and row order
+# boot_mmes(fit_mix, nsim = 199, seed = 12)
+
+## ----latent-process-recipes, eval=FALSE---------------------------------------
+# laplace_control <- mmes_control(
+#   diagnostics = list(verbose = FALSE, dateWarning = FALSE))
+# 
+# # Each plant has its own temporally correlated hidden process.
+# # Use a factor with explicitly ordered, equally spaced time levels.
+# dat$week <- factor(dat$week, levels = sort(unique(dat$week)))
+# temporal <- mmes(count ~ treatment,
+#   random = ~ vsm(ar1m(week), ism(plant)),
+#   data = dat, family = poisson(), method=mmes_method(objective="ml", integration="laplace"), control=laplace_control)
+# 
+# # Independent fields, with a separable hidden spatial process in each field.
+# spatial <- mmes(diseased ~ treatment,
+#   random = ~ vsm(ar1m(row), ar1m(column), ism(field)),
+#   data = plots, family = binomial(), method=mmes_method(objective="ml", integration="laplace"), control=laplace_control)
+# 
+# # In long data, this one process is shared across response types.
+# shared <- mmes(y ~ trait + trait:treatment - 1,
+#   random = ~ vsm(ar1m(week), ism(plant)),
+#   data = long,
+#   family = familym("trait", count = poisson(), diseased = binomial()),
+#   method=mmes_method(objective="ml", integration="laplace"), control=laplace_control)
+# 
+# # These are different scientific targets:
+# predict(temporal, newdata = visits, type = "response") # fitted plant process
+# predict(temporal, newdata = visits, re.form = NA, type = "response") # process set to zero
+# predict(temporal, newdata = visits, re.form = "population",
+#   type = "response", se.fit = TRUE, cov.fit = TRUE) # average over fitted process law
+# postPEV(temporal) # uncertainty about fitted latent coefficients, post-fit only
+
 ## ----structured-random, eval=FALSE--------------------------------------------
 # fit <- mmes(y ~ environment,
 #   random = ~ vsm(usm(environment), ism(genotype)),
@@ -122,7 +290,7 @@ library(sommer)
 #   family = poisson(),
 #   control = mmes_control(
 #     update = list(blendWeight = 0),
-#     task = list(pql = list(maxit = 30, tol = 1e-6)),
+#     working = list(maxit = 30, tol = 1e-6),
 #     convergence = list(maxIters = 20),
 #     solve = list(method = "auto")
 #   ))

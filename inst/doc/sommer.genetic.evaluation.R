@@ -120,7 +120,8 @@ timeEval <- system.time(
   rcov = ~ vsm(usm(trait), ism(record)),
   data=long,
   covPar=reml,
-  control = mmes_control(task = list(mode = "solve"),
+  method = mmes_method(task = "solve"),
+  control = mmes_control(
   diagnostics = list(verbose = FALSE)))
 )
 timeEval[["elapsed"]]
@@ -151,7 +152,8 @@ ebvTrue <- mmes(value ~ trait + trait:herd,
   rcov = ~ vsm(usm(trait), ism(record)),
   data=long,
   covPar=list(G0, R0),
-  control = mmes_control(task = list(mode = "solve"),
+  method = mmes_method(task = "solve"),
+  control = mmes_control(
   diagnostics = list(verbose = FALSE)))
 uTrue <- ebvTrue$uList[[1]][ped$id, ]
 diag(cor(u, uTrue))
@@ -163,7 +165,8 @@ single <- mmes(y1 ~ herd,
   random = ~ vsm(ism(id), Gu=Ainv, sigma2=0.30, fixedSigma2=TRUE),
   rcov = ~ vsm(ism(units), sigma2=0.70, fixedSigma2=TRUE),
   data=pheno,
-  control = mmes_control(task = list(mode = "solve"),
+  method = mmes_method(task = "solve"),
+  control = mmes_control(
   diagnostics = list(verbose = FALSE)))
 cor(single$uList[[1]][candidates, 1], bv[candidates, "y1"])
 

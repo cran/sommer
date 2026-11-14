@@ -1,333 +1,380 @@
 \name{mmes_control}
 \alias{mmes_control}
-\title{Modular Numerical Controls for Mixed Models}
+\title{
+
+Numerical controls for mmes
+
+}
 \description{
-Creates a strictly validated \code{sommer_mmes_control} object for the
-numerical methods used by \code{\link{mmes}}. Model formulas remain separate.
-Every module accepts only its documented fields; unknown module or field names
-are errors. Constructing controls does not fit a model or establish that
-requested methods are eligible for a particular model.
+
+Creates the validated object passed to the \code{control} argument of
+\code{\link{mmes}}. It collects every \emph{numerical} choice of a fit:
+the equation formulation, the linear solvers, covariance updates,
+convergence, output, memory/threads and diagnostics. Statistical choices
+(REML vs ML, exact vs Laplace vs PQL integration, fit vs solve) do not belong
+here; they are declared in \code{\link{mmes_method}}. Starting values for
+nonlinear parameters are given in \code{mmes(start=)} and family nuisance
+parameters in \code{mmes(familyParameters=)}.
+
+Each argument is a module and is given as a named list; only the fields you
+supply are changed and all others keep their defaults. For example,
+\code{mmes_control(solve=list(method="pcg", tol=1e-6), execution=list(seed=1))}.
+Unknown modules or fields, invalid values, and combinations that are not
+mathematically admissible (for example PCG fields without
+\code{solve$method="pcg"}) stop with an informative error that names the
+offending fields. A request can also be valid on its own but ineligible for
+the model being fitted; \code{mmes} then stops rather than silently changing
+the algorithm. The defaults reproduce the established sommer algorithm, so
+\code{mmes_control()} is the right choice for most analyses.
+
 }
 \usage{
-mmes_control(formulation = "henderson", task = list(),
-             representation = list(), solve = list(), logdet = list(),
-             score = list(), curvature = list(), update = list(),
-             proposal = list(), convergence = list(), output = list(),
-             execution = list(), diagnostics = list())
+
+mmes_control(formulation = "henderson", optimizer = list(), mode = list(),
+    working = list(), likelihood = list(), population = list(),
+    inference = list(), representation = list(), solve = list(),
+    logdet = list(), score = list(), curvature = list(), update = list(),
+    proposal = list(), convergence = list(), output = list(),
+    execution = list(), diagnostics = list())
+
 }
 \arguments{
-\item{formulation}{Equation domain: \code{"henderson"} (default) or
-\code{"direct"}. Henderson forms coefficient-space mixed-model equations;
-direct uses observation-space inversion.}
-\item{task}{Named list with \code{mode}, \code{objective}, and \code{pql}.
-Defaults: \code{mode="fit"}, \code{objective="reml"}, and
-\code{pql=list(maxit=20L, tol=1e-5, estimateTheta=FALSE, warmStart=TRUE)}.
-\code{mode} is \code{"fit"} or \code{"solve"}; \code{objective} is
-\code{"reml"} or \code{"ml"}. The nested \code{pql} list accepts only
-\code{maxit}, \code{tol}, \code{estimateTheta}, and \code{warmStart}, with
-the defaults shown. These fields own task selection and outer PQL iteration,
-not inner covariance iterations.}
-\item{representation}{Named list with \code{compression="off"},
-\code{factorScores="none"}, \code{fixedRank="error"}, \code{equations="normal"},
-\code{sparseFactors="auto"}, and \code{matrixFree="auto"} by default,
-unless corresponding \code{sommer.mme.*} options override experimental modes.
-\code{sparseFactors="auto"} enables exact sparse innovation kernels for
-modified-Cholesky factors of dimension at least 64 and maximum innovation
-lag three. It also enables sparse SAR/CAR kernels when the factor dimension
-is at least 500 and at most one percent of adjacency weights are nonzero.
-Other factors retain their existing path. Use \code{"off"} to disable or
-\code{"force"} to enable eligible sparse factor kernels regardless of size.
-If \code{sommer.mme.saddlePoint} resolves to \code{"force"}, the default
-\code{equations} becomes \code{"saddle-point"}.
-\code{compression} is \code{"off"}, \code{"groups"}, or \code{"classes"};
-\code{factorScores} is \code{"none"}, \code{"fixed-shape"}, or
-\code{"profile"}; \code{equations} is \code{"normal"},
-\code{"saddle-point"}, or \code{"conditional"} (experimental latent FA
-equations with independently selected AI/EM updates).
-\code{fixedRank="error"} retains the default error for rank-deficient fixed
-designs. These errors show the opt-in syntax before potentially long term
-and column labels so it remains visible when error output is truncated.
-Opt in with \code{fixedRank="drop"} to select a full-column-rank
-subset after observation filtering, before either the Henderson or direct
-engine runs. A shared C++ sparse QR removes zero columns and detects linear
-dependencies on unit-norm columns, using pivot threshold
-\code{max(nrow(X), ncol(X)) * .Machine$double.eps}. COLAMD ordering and
-numerical pivoting choose the basis; retained columns are then restored to
-their original order. This need not select the same constraints as ASReml.
-No ridge penalty or generalized inverse is substituted for the fitted model.
-Omitted coefficients are returned as zero identification constraints, with
-unavailable standard errors and tests in summaries. \code{fit$fixedRank}
-records retained/omitted indices, original column names, rank, tolerance,
-and a sparse relation satisfying \code{X_original = X_retained \%*\% relation}
-to numerical precision. Direct-engine \code{VarBeta} remains in retained-column
-coordinates to avoid allocating a dense covariance over all original columns.
-Supported workflows are Gaussian identity-link fits, with normal or
-saddle-point Henderson equations or direct inversion, without PQL, solve mode,
-conditional FA, factor scores, observation rotation, or compression.
-Henderson predictions accept only contrasts estimable under the original
-fixed model; non-estimable rows produce an explicit error. Wald term tests,
-likelihood-ratio comparisons,
-Satterthwaite/Kenward-Roger inference, and \code{emmeans} currently require
-an explicitly full-rank refit. Existing direct-engine prediction/VarU
-limitations remain unchanged. REML likelihoods from different choices of
-fixed-effect basis can differ by an additive constant; compare covariance
-estimates and fitted values, not raw REML likelihoods across different bases.
-For rank-reduced fits, character classify predictions stop before allocating
-a Cartesian grid. Use \code{predict(fit, D="locale:cultivar", observed=TRUE)}
-for observation-weighted fixed predictions at combinations present in the
-retained data, or supply explicit estimable contrasts. The prediction
-\code{maxMemoryMB} safeguard checks dense solve/covariance workspace before
-allocation; see \code{\link{predict.mmes}} for weighting and limitations.
-The remaining fields use experimental mode values
-\code{"auto"}, \code{"off"}, or \code{"force"} (logical TRUE/FALSE are
-accepted). This module owns equation, compression, covariance-factor, and
-factor-score representations.}
-\item{solve}{Named list. \code{method="auto"} selects among
-\code{"auto"}, \code{"ldlt"}, \code{"cholmod"}, and \code{"pcg"}.
-PCG fields default to \code{tol=1e-8}, \code{maxIters=0L},
-\code{preconditioner="diagonal"}, \code{nystromRank=32L},
-\code{warmStart=FALSE}, \code{recycleRank=0L},
-\code{recycleMethod="coarse"}, \code{recycleState=NULL},
-\code{exportRecycle=FALSE}, \code{rhsMethod="independent"},
-\code{blockSize=16L}, and \code{residualRefresh=0L}.
-Also accepts the experimental solve requests \code{blockSchur="auto"},
-\code{blockBanded="auto"}, \code{factorSchurMultiFactor="auto"}, and
-\code{dFirstML="auto"}; global \code{sommer.mme.*} options may override
-these mode defaults. The method owns checked linear solves,
-preconditioning, reuse, and eligible elimination. PCG settings apply only
-when an eligible PCG path uses them.}
-\item{logdet}{Named list with \code{scaling="none"} and
-\code{lanczosSteps=20L} by default. Scaling is \code{"none"} or
-\code{"diagonal"}. This module owns determinant approximation and its
-correction, not linear-solve accuracy.}
-\item{score}{Named list with \code{traceProbes=8L},
-\code{estimator="hutchinson"}, \code{rank=16L},
-\code{covarianceChecks="auto"}, and \code{traceBatch="off"} by default.
-The estimator is \code{"hutchinson"} or \code{"control-variate"}.
-\code{covarianceChecks} and \code{traceBatch} accept experimental mode
-values. This module owns covariance derivatives, trace estimation, and
-covariance checks.}
-\item{curvature}{Named list with \code{method="exact-ai"} and
-\code{reduced="off"} by default. The method is \code{"exact-ai"} or
-\code{"hybrid-ai"}; \code{reduced} accepts experimental mode values.
-This module owns the AI metric and reduced-direction assembly.}
-\item{update}{Named list with \code{method="ai"}, \code{recovery="em"},
-\code{blendWeight=NULL}, and \code{commonScale="off"} by default.
-\code{recovery} is \code{"em"} or \code{"pxem"}; \code{commonScale}
-accepts experimental mode values. This module owns covariance-coordinate
-updates, EM/PXEM recovery, blending, and common-scale profiling.
-\code{method="ai"} remains the default optimizer. With
-\code{representation$equations="conditional"}, it uses exact REML scores,
-average-information curvature, safeguarded steps and EM recovery in latent
-FA coordinates. \code{method="em"} selects conditional-moment EM and requires
-that representation. The earlier \code{method="conditional-fa"} selector
-continues to select conditional EM, not AI.
-Conditional equations support one FA relationship term with diagonal or FA
-residuals, including missing and unbalanced observations, using sparse LDLT
-posterior solves and selected inverse panels. They require Gaussian
-identity Henderson REML, \code{solve$method="auto"} or \code{"ldlt"},
-\code{output=list(inverse=0, covariance="none", coefficientMatrix=FALSE)},
-and no weights, rotation, \code{vcc}, other representation requests, or
-acceleration. Each source must be entirely free or entirely fixed.
-Conditional AI bounds its dense derivative-RHS and curvature workspace by
-\code{execution$denseMemoryMB}; \code{output$panelSize} also bounds projection
-solve panels. A rank-revealing eigensolve removes numerically null curvature
-directions. Accepted AI steps satisfy an observed-REML ascent check; failed
-proposals use an audited EM recovery step, never a silent estimator change.
-AI convergence requires a small diagonally scaled score using
-\code{convergence$parameterTol}; at numerical bounds it uses the projected
-(KKT) score. Conditional AI bounds free physical specific variances below by
-\code{max(1e-8, execution$inverseTol) * var(y)}, and shared genetic allocations
-to \code{[max(1e-8, execution$inverseTol), 1-max(1e-8, execution$inverseTol)]}.
-This prevents nearly deterministic latent equations from producing unreliable
-likelihoods. Starting values must respect these bounds;
-\code{execution$inverseTol} must be less than 0.5 on this path.
-The floors and active coordinate indices are reported in \code{conditionalFA$ai}.
-EM retains its existing machine-precision floor and likelihood/parameter
-stabilization; it is not silently changed to this constrained AI optimizer.
-See the conditional FA section of \code{vignette("sommer.mmes.options")}.}
-\item{proposal}{Named list with \code{stepWeight=NULL} and
-\code{extrapolation="none"} by default. Extrapolation is \code{"none"} or
-\code{"aitken"}. This module owns proposal scaling and extrapolation.
-Aitken extrapolation cannot be combined with
-\code{curvature$method="hybrid-ai"}.}
-\item{convergence}{Named list with \code{maxIters=30L},
-\code{likelihoodTol=1e-4}, \code{parameterTol=1e-4},
-\code{accuracy="fixed"}, \code{maxTraceProbes=NULL},
-\code{maxLanczosSteps=NULL}, \code{logDetTol=1e-3}, and
-\code{scoreTol=1e-3}. Accuracy is \code{"fixed"} or \code{"adaptive"};
-NULL stochastic limits resolve to the initial \code{traceProbes} and
-\code{lanczosSteps}. This module owns inner iteration convergence and
-stochastic accuracy requests.}
-\item{output}{Named list with \code{inverse=0L}, \code{covariance="full"},
-\code{coefficientMatrix=TRUE},
-\code{setup=FALSE}, \code{selectedInverse="auto"}, and
-\code{panelSize=64L} by default. \code{inverse} is 0 (no final coefficient
-inverse or fit-time PEV computation),
-1 (selected inverse and random-effect PEVs), or 2 (full inverse and
-random-effect PEVs). Modes 1 and 2 compute PEVs during fitting; mode 1
-does not form the complete coefficient-matrix inverse. With mode 0, use
-\code{\link{postPEV}} after fitting to compute PEVs or the full inverse,
-provided \code{coefficientMatrix=TRUE};
-\code{covariance} is \code{"full"} or \code{"none"}; \code{selectedInverse}
-accepts experimental mode values. This module owns coefficient uncertainty,
-covariance-parameter uncertainty, retained coefficient-matrix output, and
-setup output.}
-\item{execution}{Named list with \code{denseMemoryMB=1000},
-\code{memoryPolicy="speed"}, \code{gpu=FALSE}, \code{gpuMinSize=256L},
-\code{blasThreads=NULL}, \code{inverseTol=1e-6}, and \code{seed=0L} by
-default. A non-NULL \code{sommer.mme.denseMemoryMB},
-\code{sommer.mme.memoryPolicy}, \code{sommer.mme.gpu}, or
-\code{sommer.mme.gpuMinSize} option supplies its corresponding default.
-This module owns resource policy, hardware, threading, numerical inverse
-tolerance, and stochastic seed.}
-\item{diagnostics}{Named list with \code{verbose=TRUE},
-\code{dateWarning=TRUE}, and \code{profile="off"} by default.
-\code{profile} accepts experimental mode values. This module owns ordinary
-fit messages, package-age warnings, and phase profiling.}
+
+  \item{formulation}{A single string selecting the equation domain.
+  \itemize{
+    \item \code{"henderson"} (default): coefficient-space mixed model
+    equations (fixed and random effects together). Sparse and fast when the
+    number of coefficients is moderate or the design is sparse. Required by
+    most advanced options (PCG, Schur/banded elimination, compression,
+    factor scores, selected inverse, PQL and Laplace GLMMs).
+    \item \code{"direct"}: observation-space direct inversion of the
+    marginal covariance. Can be preferable when there are many more random
+    coefficients than observations. Only models that support it accept it.
+  }
+  The factorization backend is chosen separately in \code{solve$method}.}
+
+  \item{optimizer}{Outer optimizer for nonlinear-parameter and native Laplace
+  likelihood fits (Gaussian covariance engines use the AI/update modules
+  below instead). Fields:
+  \itemize{
+    \item \code{maxit}: \code{NULL} (default, engine default) or a positive
+    integer limiting outer iterations. Do not also set a different
+    \code{convergence$maxIters}; the limit must be specified once.
+    \item \code{gradient}: \code{"auto"} (default) uses native analytic
+    gradients where available and reported numerical derivatives for
+    reference expressions; \code{"analytic"} requires analytic scores and
+    errors if unavailable; \code{"central"} uses central differences.
+    \item \code{algorithm}: only \code{"nlminb"} is currently available.
+    \item \code{scoreTol}: \code{NULL} (default, 0.001) or a positive number,
+    the outer-score certificate for nonlinear specification fits. Not allowed
+    for non-nonlinear models.
+  }}
+
+  \item{mode}{Conditional random-effect mode search used by Laplace and
+  nonlinear fits (not by Gaussian or PQL working fits). Fields:
+  \itemize{
+    \item \code{maxit}: maximum Newton iterations per mode (default
+    \code{100}).
+    \item \code{tol}: score tolerance for mode convergence (default
+    \code{1e-8}).
+    \item \code{stepTol}: step tolerance that detects stalled refinement
+    (default \code{1e-8}); a non-default value is supported only by
+    nonlinear modes, native GLMM modes use \code{tol}.
+    \item \code{warmStart}: \code{"auto"} (default; reuse successful modes
+    for native GLMMs, deterministic cold starts for nonlinear models),
+    \code{"off"} or \code{"on"} (errors for nonlinear models).
+    \item \code{starts}: \code{"deterministic"} (only choice).
+  }}
+
+  \item{working}{Outer iterations of the penalized quasi-likelihood (PQL)
+  working fit used for non-Gaussian mixed models by default. Fields:
+  \code{maxit} (default \code{20}), \code{tol} (default \code{1e-5}),
+  \code{estimateTheta} (default \code{FALSE}; \code{TRUE} estimates the
+  negative binomial theta conditionally on the random effects and requires
+  \code{MASS::negative.binomial}), and \code{warmStart} (default \code{TRUE},
+  start each outer iteration from the previous solution). The inner Gaussian
+  fits are controlled by \code{convergence}.}
+
+  \item{likelihood}{Algebra used by the native Laplace likelihood (see
+  \code{mmes_method(integration="laplace")}); it does not choose the Gaussian
+  solver. Fields:
+  \itemize{
+    \item \code{backend}: \code{"auto"} (default), \code{"random"} (algebra
+    in random-effect space) or \code{"observation"} (in observation space).
+    All compute the same approximation; only \code{"auto"} is accepted for
+    non-Laplace fits.
+    \item \code{trace}: \code{"panels"} (default; bounded dense solve panels
+    sized by \code{execution$denseMemoryMB}) or \code{"selected"}.
+    \item \code{blocks}: \code{"off"} (default) or \code{"on"} to use
+    block-structured post-fit operations.
+  }}
+
+  \item{population}{Gauss quadrature for response-scale population
+  predictions of nonlinear models. Fields: \code{order} (initial order,
+  default \code{20}), \code{maxOrder} (maximum order, default \code{160},
+  at most 512 and at least twice \code{order}) and \code{tol} (accuracy,
+  default \code{1e-7}). If the accuracy is not met at \code{maxOrder} or the
+  workspace limit is hit, an error is raised.}
+
+  \item{inference}{Post-fit numerical uncertainty for nonlinear models.
+  Fields: \code{step} (relative central-difference step, default
+  \code{1e-4}, must be below 0.1), \code{derivativeTol} (derivative
+  acceptance tolerance, default \code{5e-3}, below 1), \code{curvatureTol}
+  (curvature tolerance, default \code{1e-8}, below 1) and
+  \code{maxCondition} (largest condition number accepted for the Hessian,
+  default \code{1e10}, above 1). Standard errors are reported as \code{NA}
+  when these safeguards fail.}
+
+  \item{representation}{How equations and covariance operators are
+  represented. Fields:
+  \itemize{
+    \item \code{compression}: \code{"off"} (default), \code{"groups"}
+    (collapse exactly identical observation groups) or \code{"classes"}
+    (also cache cross-products and derivative operands). Exact reductions
+    for Gaussian Henderson fits with independent residuals and fixed
+    diagonal weights.
+    \item \code{factorScores}: \code{"none"} (default), \code{"fixed-shape"}
+    or \code{"profile"} for equivalent latent representations of eligible
+    low-rank-plus-diagonal (factor analytic/reduced rank) models; shape
+    standard errors are unavailable with \code{"profile"}.
+    \item \code{fixedRank}: \code{"error"} (default; stop if the fixed design
+    is rank deficient) or \code{"drop"} (fit a full-rank subset using sparse
+    QR; omitted coefficients are returned as zeros, flagged in
+    \code{summary(fit)$betas}, and are identification constraints, not
+    estimates).
+    \item \code{equations}: \code{"normal"} (default), \code{"saddle-point"}
+    (augmented system; avoids forming the compatibility coefficient matrix
+    when \code{output$coefficientMatrix=FALSE}) or the experimental
+    \code{"conditional"} (reusable sparse latent equations).
+    \item \code{sparseFactors}: \code{"auto"}, \code{"off"} or \code{"force"}
+    (\code{TRUE}/\code{FALSE} accepted). Uses exact sparse precision
+    operands for autoregressive, antedependence, SAR and CAR factors. Auto
+    also keeps complete-grid separable residuals banded.
+    \item \code{gridAugment}: \code{"auto"}, \code{"off"} or \code{"force"}.
+    Adds one zero-response row and dummy fixed effect per missing cell of a
+    separable gridded residual so blocks are complete banded Kronecker
+    precisions. Likelihood, variances and BLUEs/BLUPs are unchanged; outputs
+    are mapped back to the observed design.
+    \item \code{matrixFree}: \code{"auto"} (default), \code{"off"} or
+    \code{"force"}; avoids assembling full Kronecker priors during PCG.
+  }}
+
+  \item{solve}{Linear solves and exact eliminations. Fields:
+  \itemize{
+    \item \code{method}: \code{"auto"} (default; the model decides),
+    \code{"ldlt"} (sparse LDLT), \code{"cholmod"} (supernodal sparse Cholesky)
+    or \code{"pcg"} (preconditioned conjugate gradients with stochastic
+    traces; for very large sparse systems).
+    \item PCG fields (only valid with \code{method="pcg"} or known-covariance
+    solving where noted): \code{tol} (relative tolerance, default
+    \code{1e-8}); \code{maxIters} (CG limit, \code{0} = automatic);
+    \code{preconditioner} (\code{"diagonal"} default, \code{"nystrom"},
+    \code{"block-jacobi"}; solving permits diagonal and block-jacobi only);
+    \code{nystromRank} (default \code{32}); \code{warmStart} (reuse accepted
+    solutions, default \code{FALSE}); \code{recycleRank} (accepted points
+    reused, \code{0} disables, default \code{0}); \code{recycleMethod}
+    (\code{"coarse"} default or \code{"krylov"}, which needs positive
+    \code{recycleRank}); \code{recycleState} and \code{exportRecycle} (import
+    or export a serializable Krylov basis across compatible fits; default
+    \code{NULL}/\code{FALSE}); \code{rhsMethod} (\code{"independent"} default
+    or \code{"block"}); \code{blockSize} (block width, default \code{16});
+    \code{residualRefresh} (periodic residual replacement, \code{0}
+    disables).
+    \item Exact elimination switches, each \code{"auto"} (default),
+    \code{"off"} or \code{"force"}: \code{blockSchur} (dense Schur, chain,
+    banded or latent elimination), \code{blockBanded} (block-banded
+    elimination, bandwidth at most 4), \code{factorSchurMultiFactor}
+    (multi-factor Woodbury/Schur for latent low-rank layouts) and
+    \code{dFirstML} (eliminate the random block before the fixed-effect Schur
+    complement in ML). A forced request still obeys structural and memory
+    checks.
+  }}
+
+  \item{logdet}{Log-determinant approximation used by PCG. Fields:
+  \code{scaling} (\code{"none"} default or \code{"diagonal"}, a symmetric
+  scaling with exact determinant correction) and \code{lanczosSteps}
+  (stochastic Lanczos quadrature depth, integer \eqn{\ge 2}, default
+  \code{20}).}
+
+  \item{score}{Covariance-parameter derivatives and trace estimation.
+  Fields: \code{traceProbes} (probe budget for stochastic traces, default
+  \code{8}), \code{estimator} (\code{"hutchinson"} default or
+  \code{"control-variate"}, which uses a low-rank correction of dimension
+  \code{rank}, default \code{16}); the previous three apply only to PCG.
+  Also \code{covarianceChecks} (\code{"auto"} default, \code{"off"},
+  \code{"force"}; skips redundant positive-definiteness checks when
+  certified), \code{traceBatch} (\code{"off"} default, \code{"auto"},
+  \code{"force"}; batch exact LDLT traces) and \code{denseCrossproduct}
+  (\code{"auto"} default; uses an exact weighted sparse Gram product for
+  dense designs).}
+
+  \item{curvature}{Information matrix used by the optimizer. \code{method}:
+  \code{"exact-ai"} (default; exact average information) or
+  \code{"hybrid-ai"} (damped BFGS between exact refreshes).
+  \code{assembly}: \code{"sensitivity"} (default) or
+  \code{"augmented-working"} (exact coefficient-space working-variate
+  absorption for Gaussian Henderson fits). \code{reduced}: \code{"off"}
+  (default), \code{"auto"} or \code{"force"}; exact independent-direction
+  AI assembly when \code{vcc} reduces the parameters.}
+
+  \item{update}{How covariance parameters are updated. \code{method}:
+  \code{"ai"} (default average-information Newton steps), \code{"em"}
+  (conditional EM for eligible factor analytic models) or
+  \code{"conditional-fa"} (legacy EM selector). \code{recovery}: \code{"em"}
+  (default) or \code{"pxem"}, the EM-type direction used for recovery.
+  \code{blendWeight}: \code{NULL} (default), a non-negative scalar or vector
+  weighting the recovery direction (an integer larger than 1 requests a
+  decaying schedule). \code{commonScale}: \code{"off"} (default),
+  \code{"auto"} or \code{"force"}; analytic common variance scale plus
+  profiled-shape AI for Gaussian fits where all product scales are free.}
+
+  \item{proposal}{Scaling of proposed steps. \code{stepWeight}: \code{NULL}
+  (default) or positive scalar/vector multiplying the step; likelihood
+  safeguards stay active. \code{extrapolation}: \code{"none"} (default) or
+  \code{"aitken"} (safeguarded Aitken extrapolation).}
+
+  \item{convergence}{Inner iterations and stopping rules. Fields:
+  \code{maxIters} (maximum covariance iterations, default \code{30}; reaching
+  it is not proof of convergence), \code{likelihoodTol} and
+  \code{parameterTol} (default \code{1e-4}; relative change in log-likelihood
+  and in parameters), and, for PCG: \code{accuracy} (\code{"fixed"} default
+  or \code{"adaptive"}, which grows probe budgets up to \code{maxTraceProbes}
+  and \code{maxLanczosSteps}, defaulting to \code{score$traceProbes} and
+  \code{logdet$lanczosSteps} and never smaller than them), \code{logDetTol}
+  and \code{scoreTol} (empirical accuracy targets, default \code{0.001}).}
+
+  \item{output}{What is computed after the fit. Fields:
+  \itemize{
+    \item \code{inverse}: \code{0} (default; no coefficient inverse or PEVs),
+    \code{1} (random-effect PEVs from the selected inverse, without full
+    \code{Ci}) or \code{2} (full \code{Ci} and PEVs; only advisable for small
+    systems). Defer this work with \code{0} and call
+    \code{\link{postPEV}} later. Native Laplace fits require \code{0}.
+    \item \code{covariance}: \code{"full"} (default; standard errors of
+    covariance parameters) or \code{"none"} (skip final covariance
+    uncertainty; point estimates remain available).
+    \item \code{coefficientMatrix}: \code{TRUE} (default) or \code{FALSE}
+    (skip assembling the compatibility matrix \code{C}; needs saddle-point
+    equations and \code{inverse=0}; \code{C}-based methods then need a refit).
+    \item \code{setup}: \code{FALSE} (default) or \code{TRUE} to return the
+    prepared design, covariance descriptors and \code{vcParams} table without
+    fitting (useful for building \code{vcc} constraints).
+    \item \code{selectedInverse}: \code{"auto"} (default), \code{"off"} or
+    \code{"force"}; exact selected inverse from CHOLMOD with
+    \code{inverse=1}.
+    \item \code{panelSize}: width of inverse-solve batches (default
+    \code{64}), also used by \code{postPEV} and Laplace predictions.
+  }}
+
+  \item{execution}{Resources and reproducibility. Fields:
+  \code{denseMemoryMB} (admission budget for dense workspaces, default
+  \code{1000}; not a process memory cap), \code{memoryPolicy}
+  (\code{"speed"} default or \code{"limit"} to enforce the budget),
+  \code{gpu} (\code{FALSE} default; \code{TRUE} uses eligible dense kernels on
+  CUDA builds with usable NVIDIA libraries), \code{gpuMinSize} (minimum
+  kernel size for the GPU, default \code{256}), \code{blasThreads}
+  (\code{NULL} default, a positive integer or \code{"auto"}; BLAS only,
+  OpenMP is configured separately), \code{inverseTol} (numerical
+  stabilization and variance floor, default \code{1e-6}; not the PCG
+  tolerance) and \code{seed} (non-negative integer identifying the stochastic
+  probe stream, default \code{0}).}
+
+  \item{diagnostics}{Messages and profiling. Fields: \code{verbose}
+  (\code{TRUE} default; print the iteration table and fit messages),
+  \code{dateWarning} (\code{TRUE} default; package-age warning) and
+  \code{profile} (\code{"off"} default, \code{"auto"} or \code{"force"};
+  phase timings stored in \code{engineDiagnostics$profile}, and see
+  \code{\link{profile_nonlinear}} for nonlinear fits).}
+
 }
 \details{
-Module ownership describes mathematical responsibility, not a promise that
-every cross-module combination is supported. For example, formulation and
-solver choices are model-dependent; PCG has REML and output restrictions;
-compression, saddle-point equations, factor-score augmentation, common-scale
-profiling, and reduced AI each have additional prerequisites. Consult
-\code{vignette("sommer.mmes.options", package="sommer")} and the internal
-\code{.mmes_capabilities()} catalog for the current conceptual decision graph
-and capability inventory. The catalog is descriptive; fitting validation
-remains authoritative. The modular API does not imply a kernel rewrite or
-arbitrary method composition.
 
-\code{task$mode="solve"} selects a known-covariance path rather than ordinary
-variance-component fitting; it requires an eligible Gaussian identity model
-and has narrower PCG/output options. \code{task$pql$estimateTheta=TRUE}
-requires a negative-binomial family. \code{representation$compression} needs
-eligible matching designs and independent residuals. Saddle-point equations,
-factor-score representation, sparse factors, and matrix-free PCG each have
-separate model and backend gates. PCG fitting is a Henderson REML path;
-selected-inverse output mode 1 is not supported by PCG. The vignette and
-capability catalog describe these prerequisites, but the fit-time validator
-decides eligibility.
+\strong{Switch-like fields.} Fields documented as \code{"auto"}, \code{"off"},
+\code{"force"} also accept \code{TRUE} (force) and \code{FALSE} (off).
+\code{"auto"} lets sommer use the option when the model is eligible, while
+\code{"force"} requests it and errors if it is not admissible. A forced
+request never bypasses mathematical, structural or memory checks.
 
-Within PCG, \code{solve$preconditioner="nystrom"} uses
-\code{solve$nystromRank}; \code{solve$recycleState} and
-\code{solve$exportRecycle} require \code{solve$recycleMethod="krylov"} and a
-positive \code{solve$recycleRank}. \code{logdet$scaling} and Lanczos depth
-apply to stochastic determinant evaluation. \code{score$rank} is used by the
-control-variate estimator. Adaptive trace and Lanczos budgets apply to
-stochastic PCG accuracy. \code{output$panelSize} applies to full inverse
-panels and conditional FA posterior-moment/projection panels, not ordinary selected-inverse
-mode.
+\strong{Global options.} Experimental-mode defaults, the memory budget and
+GPU settings can be set through R options, e.g.
+\code{options(sommer.mme.denseMemoryMB=2000)}. Values given explicitly in
+\code{mmes_control()} always override option-derived defaults, so use them
+for reproducible analyses.
 
-Experimental mode fields accept \code{"auto"}, \code{"off"}, or
-\code{"force"}; logical TRUE and FALSE mean force and off. Package options
-may supply defaults for these requests. \code{"force"} requests a path but
-does not bypass mathematical, structural, or memory eligibility checks.
-Nested lists reject unknown names and duplicate or empty names.
-
-Defaults retain the established numerical bundle. Aitken belongs to
-\code{proposal$extrapolation}; hybrid AI belongs to
-\code{curvature$method}; they are mutually exclusive.
-
-\strong{Migration from removed numerical arguments}
-
-\code{mmes()} now takes numerical settings through \code{control}. The old
-formals are not compatibility aliases and must not be passed to \code{mmes()}.
-Map former settings to canonical module paths:
-\describe{
-\item{\code{henderson}}{\code{formulation="henderson"} or
-\code{formulation="direct"}.}
-\item{\code{solver}, \code{engine}}{\code{solve$method}; pass the complete
-control object as \code{control=...}.}
-\item{\code{nIters}, \code{tolParConvLL}, \code{tolParConvNorm},
-\code{tolParInv}}{\code{convergence$maxIters},
-\code{convergence$likelihoodTol}, \code{convergence$parameterTol}, and
-\code{execution$inverseTol}, respectively.}
-\item{\code{REML}, \code{solveOnly}, \code{pqlControl}}{\code{task$objective}
-(\code{"reml"} or \code{"ml"}), \code{task$mode}
-(\code{"fit"} or \code{"solve"}), and \code{task$pql}.}
-\item{\code{computeCi}, \code{getPEV}, \code{returnParam}}{\code{output$inverse}
-and \code{output$setup}. PEV output is controlled by \code{output$inverse};
-the former \code{getPEV} flag has no separate replacement.}
-\item{\code{blend}, \code{blendWeight}, \code{stepWeight}}{\code{update$recovery},
-\code{update$blendWeight}, and \code{proposal$stepWeight}.}
-\item{\code{acceleration="aitken"}}{\code{proposal$extrapolation="aitken"}.}
-\item{\code{acceleration="hybrid-ai"}}{\code{curvature$method="hybrid-ai"}.
-Do not combine with Aitken.}
-\item{\code{compression}, \code{factorScoreAugmentation},
-\code{covarianceInformation}, \code{retainCoefficientMatrix}}{
-\code{representation$compression}, \code{representation$factorScores},
-\code{output$covariance}, and \code{output$coefficientMatrix}.}
-\item{Former \code{pcg} settings}{Map solve tolerances, iteration limits,
-preconditioning, and reuse to \code{solve}; determinant scaling and Lanczos
-depth to \code{logdet}; trace probes, estimator, rank, and covariance checks
-to \code{score}; stochastic accuracy budgets to \code{convergence}; seed to
-\code{execution}.}
-\item{Former \code{experimental} settings}{Map structured representation
-requests to \code{representation}, elimination requests to \code{solve},
-trace batching to \code{score}, reduced AI to \code{curvature},
-common-scale profiling to \code{update}, selected/full inverse requests to
-\code{output}, and profiling to \code{diagnostics}.}
-\item{\code{denseMemoryMB}, \code{memoryPolicy}, \code{gpu},
-\code{gpuMinSize}, \code{blasThreads}}{\code{execution} fields with the same
-names.}
-\item{\code{verbose}, \code{dateWarning}}{\code{diagnostics} fields with the
-same names.}
-\item{\code{recordDiagnostics}, \code{verboseDiagnostics}}{Removed flags with
-no direct replacement. Use \code{diagnostics$verbose} for fit messages and
-\code{diagnostics$profile} for implemented phase profiling.}
-}
-With \code{diagnostics$verbose=TRUE}, the existing Henderson \code{MME path}
-line includes the coefficient solver, active/inactive latent reduced-rank and
-Schur variants, and the selected residual engine (including inactive grid and
-repeated-Kronecker paths). An inactive automatic Schur path is reported as
-``not selected'', not as proof that the model lacks exploitable structure;
-disabled controls and unsupported coefficient backends are distinguished.
-}
-\section{Compatibility}{
-Settings are checked against one compatibility table when the control is
-built and again in \code{\link{mmes}}. A supplied setting that conflicts with
-another, or that would have no effect on the selected path, stops the call with
-a message that names every offending setting and how to fix it. A setting counts
-as supplied only when it differs from its default, so restating defaults is
-always accepted. The main rules are:
+\strong{Common recipes.}
 \itemize{
-\item \code{formulation="direct"} accepts only \code{task}, \code{update$recovery},
-\code{update$blendWeight},
-\code{proposal$stepWeight}, convergence iterations and tolerances,
-\code{output$setup}, \code{output$inverse} 0 or 2, memory
-and threading \code{execution} settings, and \code{diagnostics}.
-\item \code{task$mode="solve"} accepts only \code{solve$tol}, \code{solve$maxIters},
-\code{solve$warmStart}, \code{solve$residualRefresh}, a non-Nystrom
-\code{solve$preconditioner}, \code{output$setup}, CPU \code{execution} settings and
-\code{diagnostics}.
-\item PCG-only settings (solve tolerances, preconditioner, recycling,
-\code{logdet}, \code{score} estimators, adaptive accuracy,
-\code{representation$matrixFree}, \code{execution$seed}) require
-\code{solve$method="pcg"}; \code{"auto"} never selects PCG.
-\item \code{solve$method="pcg"} rejects EM/PXEM recovery, blending,
-common-scale profiling, reduced AI, Aitken, hybrid AI, saddle-point
-equations, factor scores and \code{task$objective="ml"}.
-\item Aitken extrapolation, hybrid AI, saddle-point equations, factor scores,
-blending and \code{output$coefficientMatrix=FALSE} each reject the modules
-they cannot combine with.
+  \item Quiet fit: \code{mmes_control(diagnostics=list(verbose=FALSE))}.
+  \item More iterations: \code{mmes_control(convergence=list(maxIters=100))}.
+  \item Random-effect PEVs at fit time: \code{mmes_control(output=list(inverse=1))};
+  or leave \code{inverse=0} and call \code{\link{postPEV}}.
+  \item Skip standard errors of variance components for speed:
+  \code{mmes_control(output=list(covariance="none"))}.
+  \item Very large sparse system:
+  \code{mmes_control(solve=list(method="pcg"), execution=list(seed=1))}.
+  \item Rank-deficient fixed design:
+  \code{mmes_control(representation=list(fixedRank="drop"))}.
+  \item Inspect the model without fitting:
+  \code{mmes_control(output=list(setup=TRUE))}.
+  \item Limit threads and memory:
+  \code{mmes_control(execution=list(blasThreads=2, denseMemoryMB=500))}.
 }
-Rules that depend on the data, family, \code{vcc} or rotation are checked by
-\code{\link{mmes}} at fit time; for example a Gaussian identity fit stops when
-\code{task$pql} is changed.
+
+\strong{Migration.} Numerical arguments removed from \code{mmes()} are now
+fields of the modules above, e.g. \code{henderson} is
+\code{formulation}, \code{solver} is \code{solve$method}, \code{nIters} is
+\code{convergence$maxIters}, \code{tolParConvLL} and \code{tolParConvNorm}
+are \code{convergence$likelihoodTol} and \code{convergence$parameterTol},
+\code{tolParInv} is \code{execution$inverseTol}, \code{computeCi} is
+\code{output$inverse}, \code{returnParam} is \code{output$setup},
+\code{pqlControl} is \code{working}, and \code{verbose}/\code{dateWarning}
+are \code{diagnostics} fields. \code{REML} and \code{solveOnly} moved to
+\code{\link{mmes_method}}. The complete table is in the
+\code{sommer.mmes.options} vignette.
+
 }
 \value{
-An object of class \code{"sommer_mmes_control"}.
+
+A list of class \code{sommer_mmes_control} with one element per module.
+It is validated again by \code{mmes()} and stored in the fitted object as
+\code{fit$control}. \code{mmes()} accepts only objects created by this
+function.
+
+}
+\references{
+
+Covarrubias-Pazaran G. Genome assisted prediction of quantitative traits using
+the R package sommer. PLoS ONE 2016, 11(6): doi:10.1371/journal.pone.0156744
+
+Gilmour et al. 1995. Average Information REML: An efficient algorithm for
+variance parameter estimation in linear mixed models. Biometrics 51(4):1440-1450.
+
 }
 \seealso{
-\code{\link{mmes}}; \code{vignette("sommer.mmes.options", package="sommer")}
+
+\code{\link{mmes}}, \code{\link{mmes_method}}, \code{\link{postPEV}},
+\code{\link{vcc}}, \code{\link{profile_nonlinear}}; the vignette
+\code{vignette("sommer.mmes.options")} for the full field reference, defaults,
+eligibility rules and decision graph, and \code{vignette("sommer.machinery")}
+for the engine.
+
 }
 \examples{
-ctrl <- mmes_control(
-  formulation = "henderson",
-  solve = list(method = "pcg", tol = 1e-8),
-  score = list(traceProbes = 16L),
-  convergence = list(accuracy = "adaptive")
-)
-print(ctrl)
+
+dat <- data.frame(x=seq_len(12), y=1+seq_len(12)/2+sin(seq_len(12))/10)
+
+## defaults, silenced
+ctl <- mmes_control(diagnostics=list(verbose=FALSE, dateWarning=FALSE))
+fit <- mmes(y~x, data=dat, control=ctl)
+coef(fit)
+
+## modules only override the fields supplied
+ctl2 <- mmes_control(convergence=list(maxIters=50),
+                     output=list(covariance="none"),
+                     diagnostics=list(verbose=FALSE, dateWarning=FALSE))
+ctl2$convergence$maxIters
+ctl2$convergence$likelihoodTol
+
+## invalid choices are rejected
+try(mmes_control(solve=list(method="gauss")))
+
 }

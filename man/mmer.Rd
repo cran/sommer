@@ -17,6 +17,19 @@ the type r > c (more records in the dataset than coefficients to estimate), the
 MME-based algorithm in the \code{\link{mmes}} function is faster and we recommend 
 to shift to use that function.
 
+At the end of each successful call, after fitting or preparing the model,
+the function prints the deprecation message followed by an \code{mmes} model
+showing the corresponding \code{fixed}, \code{random}, and \code{rcov}
+formulas and the reminder ``please switch!''. Standard \code{vs}/\code{vsr},
+\code{dsr}, \code{usr}, and \code{atr} terms are translated to the new
+covariance constructors. Known covariance matrices supplied through \code{Gu}
+are shown as marked precision matrices. Multivariate models include a
+\code{\link{stackTraits}} example. Models requiring manual changes (such as
+custom covariance structures, constraints, or legacy weights) are explicitly
+labelled as templates rather than exact equivalents. This guidance is printed
+even when \code{verbose=FALSE}; use \code{suppressMessages()} to suppress it.
+The original model is still fitted by \code{mmer}.
+
 }
 
 \usage{
@@ -162,7 +175,7 @@ Type \emph{citation("sommer")} to know how to cite the sommer package in your pu
 
 \strong{S3 methods}
 
-S3 methods are available for some parameter extraction such as \code{\link{fitted.mmer}}, \code{\link{residuals.mmer}}, \code{\link{summary.mmer}}, \code{\link{randef}}, \code{\link{coef.mmer}}, \code{\link{anova.mmer}}, \code{\link{plot.mmer}}, and \code{\link{predict.mmer}} to obtain adjusted means. In addition, the \code{\link{vpredict}} function (replacement of the pin function) can be used to estimate standard errors for linear combinations of variance components (e.g., ratios like h2). 
+S3 methods are available for some parameter extraction such as \code{\link{fitted.mmer}}, \code{\link{residuals.mmer}}, \code{\link{summary.mmer}}, \code{\link{randef}}, \code{\link{coef.mmer}}, \code{\link{anova.mmer}}, \code{\link{plot.mmer}}, and \code{\link{predict.mmer}} to obtain adjusted means. In addition, the \code{\link{vcDelta}} function (replacement of the pin function) can be used to estimate standard errors for linear combinations of variance components (e.g., ratios like h2).
 
 \strong{Additional Functions}
 
@@ -313,7 +326,7 @@ summary(ans2)
 
 
 
-\donttest{
+\dontrun{
 
 ####===========================================####
 ####  Univariate unstructured variance models  ####

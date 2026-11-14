@@ -52,9 +52,10 @@
   value
 }
 
-.mme_mode_paths <- c("representation$sparseFactors", "representation$matrixFree",
+.mme_mode_paths <- c("representation$sparseFactors", "representation$gridAugment",
+  "representation$matrixFree",
   "solve$blockSchur", "solve$blockBanded", "solve$factorSchurMultiFactor",
-  "solve$dFirstML", "score$covarianceChecks", "score$traceBatch",
+  "solve$dFirstML", "score$covarianceChecks", "score$traceBatch", "score$denseCrossproduct",
   "curvature$reduced", "update$commonScale", "output$selectedInverse",
   "diagnostics$profile")
 
@@ -66,6 +67,9 @@
   startsWith(.mme_pcg_mapping(), "solve$")]
 
 .mme_pql_defaults <- list(maxit=20L, tol=1e-5, estimateTheta=FALSE, warmStart=TRUE)
+.mme_glmm_defaults <- list(method="pql", maxit=1000L,
+  modeMaxit=100L, modeTol=1e-8, familyParameters=list(), backend="auto",
+  warmStart="auto",gradient="analytic",trace="panels",blocks="off")
 
 .mme_control_paths <- function(control){
   unlist(lapply(setdiff(names(control), "formulation"), function(module)
@@ -103,6 +107,7 @@
         "task$objective", "task$pql", "update$recovery", "update$blendWeight",
         "proposal$stepWeight", "convergence$maxIters", "convergence$likelihoodTol",
         "convergence$parameterTol", "output$setup",
+        "output$coefficientMatrix", "output$panelSize",
         "representation$fixedRank",
         "execution$denseMemoryMB", "execution$memoryPolicy",
         "execution$blasThreads", "execution$inverseTol",
@@ -139,8 +144,21 @@
         x$solve$method == "pcg",
       message="solve$method='pcg' uses stochastic AI-REML; EM/PXEM recovery, blending, common-scale profiling, reduced AI, Aitken, hybrid AI, saddle-point equations, factor scores and ML need a deterministic factorization.",
       settings=function(x) c(emLinked, "proposal$extrapolation", "curvature$method",
+        "curvature$assembly",
         "representation$equations", "representation$factorScores", "task$objective"),
       hint="Remove them or use solve$method 'auto', 'ldlt' or 'cholmod'."),
+    list(id="augmented-factor-scores",
+      when=function(x) x$representation$factorScores != "none",
+      message="Augmented working-variate AI requires the marginal coefficient representation, not factor-score augmentation.",
+      settings=function(x) "curvature$assembly",
+      hint="Use representation$factorScores='none'."),
+    list(id="dense-score",
+      when=function(x) x$solve$method == "pcg" ||
+        x$representation$equations != "normal" ||
+        x$representation$compression != "off",
+      message="score$denseCrossproduct requires deterministic normal Henderson equations without compression.",
+      settings=function(x) "score$denseCrossproduct",
+      hint="Remove the forced request or use normal Henderson equations with 'ldlt' or 'cholmod'."),
     list(id="accelerated-proposal",
       when=function(x) x$formulation == "henderson" && x$task$mode == "fit" &&
         accelerated(x),
@@ -167,7 +185,7 @@
       settings=function(x) "update$commonScale",
       hint="Remove update$commonScale or use update$blendWeight=0."),
     list(id="coefficient-matrix",
-      when=function(x) x$update$method != "conditional-fa" &&
+      when=function(x) x$formulation != "direct" && x$update$method != "conditional-fa" &&
         x$representation$equations != "conditional" &&
         (x$representation$equations != "saddle-point" || x$output$inverse != 0L),
       message="output$coefficientMatrix=FALSE requires representation$equations='saddle-point' and output$inverse=0.",
@@ -221,12 +239,23 @@
 #' Assigns numerical requests to mathematical modules. Model-dependent eligibility
 #' is checked during fitting. No new combinations of numerical methods are implied.
 #' @param formulation Equation domain: \code{"henderson"} or \code{"direct"}.
-#' @param task Named list selecting \code{mode}, \code{objective} and outer \code{pql} controls.
+#'   PQL supports either domain for its weighted Gaussian working fits;
+#'   native Laplace requires Henderson.
+#' @param task Named list selecting \code{mode}, \code{objective}, outer
+#'   \code{pql}/\code{glmm} controls, and \code{nonlinear} controls for
+#'   \code{\link{nonlinear_curve}}: optimizer (nlminb), gradient (analytic),
+#'   initialization (auto/supplied), named natural-scale curve starts,
+#'   conditional mode controls and population quadrature controls.
 #' @param representation Named list of equation, compression and covariance representation requests.
 #' @param solve Named list of linear solver, preconditioning, reuse and elimination requests.
 #' @param logdet Named list controlling stochastic determinant scaling and Lanczos depth.
 #' @param score Named list controlling trace estimation and covariance checks.
-#' @param curvature Named list selecting exact/hybrid AI and reduced-direction assembly.
+#' @param curvature Named list selecting exact/hybrid AI, reduced directions and
+#'   \code{assembly="sensitivity"} (default) or \code{"augmented-working"}.
+#'   The latter absorbs all working directions in coefficient space using the
+#'   existing Henderson factorization, without observation-space random working
+#'   variates. It requires a Gaussian deterministic Henderson fit without
+#'   zero-specific latent reduced rank, conditional equations or factor scores.
 #' @param update Named list controlling EM/PXEM recovery, blending and common-scale profiling.
 #' @param proposal Named list controlling step scaling and Aitken extrapolation.
 #' @param convergence Named list of inner iteration, convergence and stochastic accuracy controls.
@@ -235,6 +264,10 @@
 #'   work; \code{inverse=1} computes random-effect PEVs without the full inverse;
 #'   \code{inverse=2} computes PEVs and the full inverse. With mode 0, use
 #'   \code{\link{postPEV}} after fitting when \code{coefficientMatrix=TRUE}.
+#'   For direct fits, \code{coefficientMatrix} retains prepared covariance inputs
+#'   rather than Henderson equations; \code{panelSize} controls post-fit diagonal
+#'   covariance panels. Both \code{predict()} and \code{postPEV()} work in
+#'   observation space without a stored coefficient inverse.
 #' @param execution Named list of memory, hardware, threading and numerical precision policies.
 #' @param diagnostics Named list of ordinary verbosity, package-age messages and phase profiling.
 #' @return A \code{sommer_mmes_control} object with strictly validated module names.
@@ -246,8 +279,8 @@
 #' \code{formulation="direct"}, and estimation modules with \code{task$mode="solve"}.
 #' Rules that depend on the data, family, \code{vcc} or rotation are checked by
 #' \code{\link{mmes}}.
-#' @export
-mmes_control <- function(formulation="henderson", task=list(),
+#' @keywords internal
+.mmes_control_internal <- function(formulation="henderson", task=list(),
                          representation=list(), solve=list(), logdet=list(),
                          score=list(), curvature=list(), update=list(),
                          proposal=list(), convergence=list(), output=list(),
@@ -275,10 +308,33 @@ mmes_control <- function(formulation="henderson", task=list(),
   base <- .mmes_engine_control()
   formulation <- .mme_choice(formulation, c("henderson", "direct"), "formulation")
   task <- .mme_module(task, list(mode="fit", objective="reml",
-    pql=.mme_pql_defaults), "task")
+    pql=.mme_pql_defaults, glmm=.mme_glmm_defaults,
+    nonlinear=.mme_nonlinear_defaults), "task")
+  task$nonlinear <- .nonlinear_controls(task$nonlinear)
   task$mode <- .mme_choice(task$mode, c("fit", "solve"), "task$mode")
   task$objective <- .mme_choice(task$objective, c("reml", "ml"), "task$objective")
   task$pql <- .mme_module(task$pql, .mme_pql_defaults, "task$pql")
+  task$glmm <- .mme_module(task$glmm, .mme_glmm_defaults, "task$glmm")
+  task$glmm$method <- .mme_choice(task$glmm$method, c("pql", "laplace"),
+    "task$glmm$method")
+  task$glmm$backend <- .mme_choice(task$glmm$backend,
+    c("auto", "random", "observation"), "task$glmm$backend")
+  task$glmm$warmStart <- .mme_choice(task$glmm$warmStart,c("auto","off","on"),
+    "task$glmm$warmStart")
+  task$glmm$blocks <- .mme_choice(task$glmm$blocks,c("off","on"),"task$glmm$blocks")
+  task$glmm$trace <- .mme_choice(task$glmm$trace,c("panels","selected"),
+    "task$glmm$trace")
+  task$glmm$gradient <- .mme_choice(task$glmm$gradient,c("analytic","numeric"),
+    "task$glmm$gradient")
+  task$glmm$maxit <- .mme_positive(task$glmm$maxit,
+    "task$glmm$maxit", TRUE)
+  task$glmm$modeMaxit <- .mme_positive(task$glmm$modeMaxit,
+    "task$glmm$modeMaxit", TRUE)
+  task$glmm$modeTol <- .mme_positive(task$glmm$modeTol,
+    "task$glmm$modeTol")
+  if(!is.list(task$glmm$familyParameters)){
+    stop("task$glmm$familyParameters must be a list.", call.=FALSE)
+  }
   task$pql$maxit <- .mme_positive(task$pql$maxit, "task$pql$maxit", TRUE)
   task$pql$tol <- .mme_positive(task$pql$tol, "task$pql$tol")
   for(name in c("estimateTheta", "warmStart")){
@@ -288,6 +344,7 @@ mmes_control <- function(formulation="henderson", task=list(),
     compression="off", factorScores="none", fixedRank="error",
     equations=if(base$experimental$saddlePoint == "force") "saddle-point" else "normal",
     sparseFactors=base$experimental$sparseFactors,
+    gridAugment=base$experimental$gridAugment,
     matrixFree=base$experimental$matrixFreePcg), "representation")
   representation$compression <- .mme_compression_control(representation$compression)
   representation$fixedRank <- .mme_choice(representation$fixedRank,
@@ -305,11 +362,14 @@ mmes_control <- function(formulation="henderson", task=list(),
   score <- .mme_module(score, list(traceProbes=base$pcg$traceProbes,
     estimator=base$pcg$traceEstimator, rank=base$pcg$traceRank,
     covarianceChecks=base$experimental$pdCertificates,
-    traceBatch=base$experimental$traceBatch), "score")
-  curvature <- .mme_module(curvature, list(method="exact-ai",
+    traceBatch=base$experimental$traceBatch,
+    denseCrossproduct=base$experimental$denseCrossproduct), "score")
+  curvature <- .mme_module(curvature, list(method="exact-ai", assembly="sensitivity",
     reduced=base$experimental$reducedAI), "curvature")
   curvature$method <- .mme_choice(curvature$method,
     c("exact-ai", "hybrid-ai"), "curvature$method")
+  curvature$assembly <- .mme_choice(curvature$assembly,
+    c("sensitivity", "augmented-working"), "curvature$assembly")
   update <- .mme_module(update, list(method="ai", recovery="em", blendWeight=NULL,
     commonScale=base$experimental$commonScale), "update")
   update$method <- .mme_choice(update$method, c("ai", "em", "conditional-fa"), "update$method")
@@ -358,9 +418,9 @@ mmes_control <- function(formulation="henderson", task=list(),
   for(name in c("verbose", "dateWarning")){
     diagnostics[[name]] <- .mme_flag(diagnostics[[name]], paste0("diagnostics$", name))
   }
-  modes <- list(representation=c("sparseFactors", "matrixFree"),
+  modes <- list(representation=c("sparseFactors", "gridAugment", "matrixFree"),
     solve=c("blockSchur", "blockBanded", "factorSchurMultiFactor", "dFirstML"),
-    score=c("covarianceChecks", "traceBatch"), curvature="reduced",
+    score=c("covarianceChecks", "traceBatch", "denseCrossproduct"), curvature="reduced",
     update="commonScale", output="selectedInverse", diagnostics="profile")
   control <- list(formulation=formulation, task=task, representation=representation,
     solve=solve, logdet=logdet, score=score, curvature=curvature, update=update,
@@ -393,8 +453,10 @@ mmes_control <- function(formulation="henderson", task=list(),
   pcg <- lapply(mapping, function(path) .mme_path_value(control, path))
   experimental <- c(control$solve[c("blockSchur", "blockBanded", "factorSchurMultiFactor", "dFirstML")],
     list(sparseFactors=control$representation$sparseFactors,
+      gridAugment=control$representation$gridAugment,
       matrixFreePcg=control$representation$matrixFree,
       pdCertificates=control$score$covarianceChecks, traceBatch=control$score$traceBatch,
+      denseCrossproduct=control$score$denseCrossproduct,
       reducedAI=control$curvature$reduced, commonScale=control$update$commonScale,
       saddlePoint=if(control$representation$equations == "saddle-point") "force" else "off",
       cholmodFinalSelected=control$output$selectedInverse,
@@ -405,6 +467,7 @@ mmes_control <- function(formulation="henderson", task=list(),
     experimental=experimental, pcg=pcg, acceleration=acceleration,
     factorScoreAugmentation=control$representation$factorScores,
     compression=control$representation$compression,
+    aiAssembly=control$curvature$assembly,
     covarianceInformation=control$output$covariance,
     retainCoefficientMatrix=control$output$coefficientMatrix,
     denseMemoryMB=control$execution$denseMemoryMB,
@@ -429,11 +492,13 @@ mmes_control <- function(formulation="henderson", task=list(),
     henderson=control$formulation == "henderson", computeCi=control$output$inverse,
     solver=control$solve$method, REML=control$task$objective == "reml",
     pqlControl=control$task$pql, solveOnly=control$task$mode == "solve",
+    glmmControl=control$task$glmm,
     blasThreads=control$execution$blasThreads, engine=attr(control, "native"))
 }
 
 print.sommer_mmes_control <- function(x, ...){
   cat("-- sommer modular numerical controls --\n")
+  if(!is.null(attr(x,"publicArguments"))) x <- unclass(x)
   cat("Formulation:", x$formulation, "\n")
   for(module in setdiff(names(x), "formulation")){
     values <- vapply(x[[module]], function(value){
@@ -446,11 +511,12 @@ print.sommer_mmes_control <- function(x, ...){
   invisible(x)
 }
 
-mmes <- function(fixed, random, rcov, data, W, weights=NULL,
+.mmes_dispatch <- function(fixed, random, rcov, data, W, weights=NULL,
                  naMethodX="exclude", naMethodY="exclude",
                  naMethodRandom="exclude", naMethodR="exclude",
                  contrasts=NULL, family=stats::gaussian(), vcc=NULL,
-                 covPar=NULL, control=mmes_control(), .internal=NULL, ...){
+                 covPar=NULL, control=.mmes_control_internal(), .internal=NULL,
+                 nonlinear=NULL, ...){
   if(!inherits(control, "sommer_mmes_control")){
     stop("control must be created by mmes_control().", call.=FALSE)
   }
@@ -483,7 +549,7 @@ mmes <- function(fixed, random, rcov, data, W, weights=NULL,
       control$diagnostics["verbose"] <- legacy["verbose"]
     }
     supplied <- unique(c(supplied, unname(replacements[names(legacy)])))
-    control <- do.call(mmes_control, unclass(control))
+    control <- do.call(.mmes_control_internal, .mmes_engine_arguments(control))
     warning("Passing ", paste(names(legacy), collapse=", "),
       " through mmes(...) is deprecated. Start using control=mmes_control() with ",
       paste(paste0(names(legacy), " -> ", replacements[names(legacy)]),
@@ -493,17 +559,31 @@ mmes <- function(fixed, random, rcov, data, W, weights=NULL,
         " getPEV=FALSE sets output$inverse=0, while getPEV=TRUE leaves it unchanged.",
       call.=FALSE)
   }
-  control <- do.call(.mmes_control_build, unclass(control))
+  control <- do.call(.mmes_control_build, .mmes_engine_arguments(control))
   if(is.null(supplied)) supplied <- c("formulation", .mme_control_paths(control))
   .mmes_check_compatibility(control, supplied)
   attr(control, "supplied") <- supplied
-  .mmes_check_family_controls(control, supplied, family, .internal)
+  if(is.null(nonlinear)){
+    if(!identical(control$task$nonlinear, .mme_nonlinear_defaults)){
+      stop("task$nonlinear controls require a nonlinear model specification.", call.=FALSE)
+    }
+    .mmes_check_family_controls(control, supplied, family, .internal)
+  }
   call <- match.call()
   model <- as.list(call)[-1L]
-  model[c("control", ".internal", names(legacy))] <- NULL
+  model[c("control", ".internal", "nonlinear", names(legacy))] <- NULL
   args <- lapply(model, eval, envir=parent.frame())
-  args <- c(args, .mmes_control_args(control), list(.internal=.internal))
-  result <- do.call(".mmes_fit", args, envir=environment(mmes))
+  if(is.null(nonlinear)){
+    args <- c(args, .mmes_control_args(control), list(.internal=.internal))
+    result <- do.call(".mmes_fit", args, envir=environment(mmes))
+  }else{
+    path <- .nonlinear_path_plan(nonlinear, control, family, args$random,
+      args$rcov, args$W, weights, covPar, .internal)
+    args$nonlinear <- nonlinear
+    args$control <- control
+    result <- do.call(".mmes_nonlinear_fit", args, envir=environment(mmes))
+    result$nonlinearPathPlan <- path
+  }
   result$control <- control
   result$engineControl <- NULL
   if(is.list(result$engineDiagnostics)){
@@ -515,6 +595,46 @@ mmes <- function(fixed, random, rcov, data, W, weights=NULL,
 }
 
 .mmes_check_family_controls <- function(control, supplied, family, internal){
+  if(control$curvature$assembly == "augmented-working" &&
+     (!inherits(family, "family") || !identical(family$family, "gaussian") ||
+      !identical(family$link, "identity") || !is.null(internal))){
+    stop("curvature$assembly='augmented-working' requires a Gaussian identity-link fit without PQL or internal working models.",
+      call.=FALSE)
+  }
+  if(identical(control$task$glmm$method, "laplace")){
+    if(!is.null(internal)){
+      stop("task$glmm$method='laplace' is not supported for internal working-model fits.",
+           call.=FALSE)
+    }
+    if("task$pql" %in% supplied &&
+       !identical(control$task$pql, .mme_pql_defaults)){
+      stop("task$pql controls PQL only; remove it when using task$glmm$method='laplace'.",
+           call.=FALSE)
+    }
+    laplaceDefaults <- .mmes_control_internal()
+    laplaceAllowed <- c("formulation", "task$mode", "task$objective",
+      "task$glmm", "task$pql", "output$inverse", "output$panelSize", "output$setup",
+      "execution$blasThreads", "execution$denseMemoryMB",
+      "diagnostics$verbose", "diagnostics$dateWarning")
+    laplaceUnused <- setdiff(.mme_control_paths(control), laplaceAllowed)
+    laplaceChanged <- laplaceUnused[vapply(laplaceUnused, function(path)
+      .mme_requested(control, laplaceDefaults, supplied, path), logical(1))]
+    if(length(laplaceChanged)){
+      stop("Native Laplace fitting does not use these Gaussian engine controls: ",
+        paste(laplaceChanged, collapse=", "),
+        ". Use task$glmm for Laplace iteration controls.", call.=FALSE)
+    }
+  }
+  if(!identical(control$task$glmm$method, "laplace") &&
+     length(control$task$glmm$familyParameters)){
+    stop("task$glmm$familyParameters controls native Laplace only.", call.=FALSE)
+  }
+  if(control$task$glmm$method != "laplace" && control$task$glmm$backend != "auto")
+    stop("task$glmm$backend controls native Laplace only.",call.=FALSE)
+  if(control$task$glmm$method!="laplace" &&
+     any(vapply(c("warmStart","gradient","trace","blocks"),function(name)
+       !identical(control$task$glmm[[name]],.mme_glmm_defaults[[name]]),logical(1))))
+    stop("task$glmm acceleration controls native Laplace only.",call.=FALSE)
   if(!is.null(internal) || !"task$pql" %in% supplied ||
      identical(control$task$pql, .mme_pql_defaults)) return(invisible(TRUE))
   if(inherits(family, "family") && identical(family$family, "gaussian") &&
@@ -526,8 +646,30 @@ mmes <- function(fixed, random, rcov, data, W, weights=NULL,
 }
 
 .mmes_execution_plan <- function(control, result){
+  if(inherits(result, "mmes.nonlinear")){
+    return(list(version=1L, task="fit",
+      objective=if(isTRUE(result$nonlinearFamily)) "ml (Laplace family)" else
+        if(is.null(result$nonlinearRandom)) "ml (exact Gaussian)" else "ml (Laplace Gaussian)",
+      formulation="henderson", nonlinear=result$nonlinearPathPlan,
+      solver=list(requested=control$solve$method, selected="native sparse random-space"),
+      output=list(inverse=0L, uncertaintyComputed=FALSE),
+      work=result$nonlinearDiagnostics$work,
+      optimizer=result$nonlinearDiagnostics$optimizer,
+      starts=result$nonlinearDiagnostics$starts,
+      dimensions=result$nonlinearDiagnostics$dimensions,
+      memory=result$nonlinearDiagnostics$memory,
+      profile=result$nonlinearDiagnostics$profile,
+      boundaryParameters=result$nonlinearDiagnostics$boundaryParameters,
+      mode=list(iterations=result$nonlinearDiagnostics$modeIterations,
+        score=result$nonlinearDiagnostics$modeScore,
+        failedStarts=result$nonlinearDiagnostics$failedStarts,
+        competingModes=result$nonlinearDiagnostics$competingModes),
+      status=if(isTRUE(result$convergence)) "converged" else "not converged"))
+  }
   diagnostics <- result$engineDiagnostics
-  solver <- if(control$task$mode == "solve") "pcg"
+  laplace <- inherits(result, "mmes.glmm.laplace")
+  solver <- if(laplace) "Native Laplace mode solver"
+    else if(control$task$mode == "solve") "pcg"
     else if(control$formulation == "direct") "direct"
     else if(!is.null(result$solver)) result$solver
     else diagnostics$control$solver
@@ -540,16 +682,56 @@ mmes <- function(fixed, random, rcov, data, W, weights=NULL,
     list(active=if(is.null(diagnostic$active)) NA else diagnostic$active,
       reason=if(is.null(diagnostic$fallbackReason)) "" else diagnostic$fallbackReason)
   }
-  list(version=1L, task=control$task$mode, objective=control$task$objective,
-    formulation=control$formulation, solver=list(requested=control$solve$method,
+  plan <- list(version=1L, task=control$task$mode,
+    objective=if(laplace) "ml (Laplace)" else control$task$objective,
+    formulation=if(laplace) "Native Laplace likelihood module" else control$formulation,
+    solver=list(requested=control$solve$method,
       selected=solver),
+    glmm=list(requested=control$task$glmm$method,
+      selected=if(laplace) "Native Laplace" else
+        if(inherits(result, "mmes.glmm")) "PQL" else NA_character_,
+      maxit=if(laplace) control$task$glmm$maxit else NULL,
+      modeMaxit=if(laplace) control$task$glmm$modeMaxit else NULL,
+      modeTol=if(laplace) control$task$glmm$modeTol else NULL),
     representation=control$representation,
     curvature=control$curvature, proposal=control$proposal,
     admission=list(compression=selected("compression"),
       reducedAI=selected("reducedAI"), commonScale=selected("commonScale"),
       hybridAI=selected("hybridAI"), saddlePoint=selected("saddlePoint"),
-      conditionalFA=selected("conditionalFA")),
+      conditionalFA=selected("conditionalFA"), aiAssembly=selected("aiAssembly")),
     update=control$update,
     output=control$output,
     status=if(control$output$setup && control$task$mode == "fit") "assembled" else "evaluated")
+  if(laplace && .laplace_is_categorical_mixed(result)){
+    plan$glmm$likelihood <- "mixed scalar/category blocks"
+    plan$glmm$gradient <- result$laplacePostPEVSettings$gradient
+    plan$glmm$randomExpansion <- "explicit formula; existing coefficients shared"
+  }
+  if(!is.null(result$glmmPathPlan)){
+    plan$glmm$path <- result$glmmPathPlan
+    plan$glmm$requestedPath <- result$glmmPathPlan$requested
+    plan$glmm$eligible <- result$glmmPathPlan$eligible
+    plan$glmm$selectedPath <- result$glmmPathPlan$selected
+    plan$glmm$reason <- result$glmmPathPlan$reason
+  }
+  if(laplace && !is.null(result$laplaceResidual)){
+    model <- result$laplaceResidual
+    plan$glmm$residual <- list(likelihood="joint Gaussian observation block",
+      observations=length(model$rows),blocks=length(unique(model$block)),
+      weighted=model$weighted,weightBlocks=if(is.null(model$weightBlocks)) NULL else
+        length(unique(model$weightBlocks)),
+      covarianceParameters=sum(model$descriptor$free))
+  }
+  if(laplace){
+    plan$glmm$backend <- result$laplaceDiagnostics$nativeWork$backend
+    plan$glmm$warmStart <- result$laplaceDiagnostics$nativeWork$warmStart
+    plan$glmm$gradient <- result$laplacePostPEVSettings$gradient
+    plan$glmm$trace <- result$laplacePostPEVSettings$trace
+    plan$glmm$blocks <- result$laplacePostPEVSettings$blocks
+    plan$glmm$latent <- list(scale="link",terms=length(result$covStruct),
+      covariance="existing random covariance descriptors and relationship precision",
+      population="prior-marginal response means; descriptor/relationship basis required",
+      uncertainty="post-fit")
+  }
+  plan
 }

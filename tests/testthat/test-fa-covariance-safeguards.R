@@ -1,4 +1,5 @@
 test_that("FA Woodbury and near-boundary fallback match generic covariance factors", {
+  skip_on_cran()
   set.seed(314)
   data <- expand.grid(trial=factor(seq_len(8L)), genotype=factor(seq_len(12L)))
   data$BLUEs <- rnorm(nrow(data))
@@ -22,7 +23,7 @@ test_that("FA Woodbury and near-boundary fallback match generic covariance facto
     generic$covFactor$model <- "fa"
     for(reml in c(TRUE, FALSE)){
       fits <- lapply(list(factor, generic), function(shape){
-        mmes(BLUEs~trial, random=~vsm(shape, ism(genotype), Gu=precision), rcov=~vsm(dsm(trial), ism(units)), data=data, control=mmes_control(convergence=list(maxIters=4), task=list(objective=if(reml) "reml" else "ml"), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
+        sommer:::.mmes_dispatch(BLUEs~trial, random=~vsm(shape, ism(genotype), Gu=precision), rcov=~vsm(dsm(trial), ism(units)), data=data, control=sommer:::.mmes_control_internal(convergence=list(maxIters=4), task=list(objective=if(reml) "reml" else "ml"), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
       })
       expect_equal(as.numeric(fits[[1L]]$bu), as.numeric(fits[[2L]]$bu), tolerance=1e-7)
       expect_equal(as.numeric(fits[[1L]]$llik), as.numeric(fits[[2L]]$llik), tolerance=1e-7)
@@ -46,7 +47,7 @@ test_that("compound-symmetry Woodbury matches its generic covariance fallback", 
     diag(covariance) <- 1
     generic <- ownm(data$trial, K=covariance)
     fits <- lapply(list(factor, generic), function(shape){
-      mmes(BLUEs~trial, random=~vsm(shape, ism(genotype), Gu=precision), rcov=~units, data=data, control=mmes_control(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
+      sommer:::.mmes_dispatch(BLUEs~trial, random=~vsm(shape, ism(genotype), Gu=precision), rcov=~units, data=data, control=sommer:::.mmes_control_internal(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
     })
     expect_equal(as.numeric(fits[[1L]]$bu), as.numeric(fits[[2L]]$bu),
                  tolerance=1e-7)
@@ -97,7 +98,7 @@ test_that("stationary AR precision matches dense covariance factors", {
     }
     generic <- ownm(data$trial, K=covariance)
     fits <- lapply(list(shape, generic), function(term){
-      mmes(BLUEs~trial, random=~vsm(term, ism(genotype), Gu=precision), rcov=~units, data=data, control=mmes_control(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
+      sommer:::.mmes_dispatch(BLUEs~trial, random=~vsm(term, ism(genotype), Gu=precision), rcov=~units, data=data, control=sommer:::.mmes_control_internal(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
     })
     expect_equal(as.numeric(fits[[1L]]$bu), as.numeric(fits[[2L]]$bu),
                  tolerance=1e-7, info=paste("AR order", order, "heterogeneous", heterogeneous))
@@ -128,7 +129,7 @@ test_that("compound-symmetry and AR precision are shared with residual Kronecker
     shape$covFactor <- factor
     generic <- ownm(data$trial, K=covariance)
     fits <- lapply(list(shape, generic), function(term){
-      mmes(y~trial, random=~id, rcov=~vsm(term, ism(id)), data=data, control=mmes_control(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
+      sommer:::.mmes_dispatch(y~trial, random=~id, rcov=~vsm(term, ism(id)), data=data, control=sommer:::.mmes_control_internal(convergence=list(maxIters=4), solve=list(method="ldlt"), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
     })
     expect_equal(as.numeric(fits[[1L]]$llik), as.numeric(fits[[2L]]$llik),
                  tolerance=1e-7, info=factor$model)
@@ -160,7 +161,7 @@ test_that("analytic FA/RR derivatives match centered finite differences", {
       value / value[1L, 1L]
     }
     fit <- function(shape){
-      mmes(y~1, random=~vsm(shape, ism(genotype)), rcov=~units, data=data, control=mmes_control(convergence=list(maxIters=12, likelihoodTol=1e-8), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
+      sommer:::.mmes_dispatch(y~1, random=~vsm(shape, ism(genotype)), rcov=~units, data=data, control=sommer:::.mmes_control_internal(convergence=list(maxIters=12, likelihoodTol=1e-8), diagnostics=list(verbose=FALSE, dateWarning=FALSE)))
     }
     numeric <- structured
     numeric$covFactor$derivative <- list(backend="numeric", rel_step=1e-6)

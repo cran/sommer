@@ -24,7 +24,7 @@ The vignettes aim to provide several examples in how to use the sommer package u
 
 1) Heritability ($h^2$) calculation
 2) Specifying heterogeneous variances in mixed models
-3) Using the `vpredict()` calculator
+3) Using the `vcDelta()` calculator
 4) Half and full diallel designs (using the overlay)
 5) Genomic selection (predicting mendelian sampling)
     + GBLUP
@@ -120,9 +120,9 @@ $\theta^{k+1} = \theta^{k} + AI(\theta^k)^{-1}s(\theta^k)$
 
 <br>
 
-Here \(\theta\) denotes the working covariance-parameter vector, \(s(\theta)\) is the REML score, and \(AI(\theta)\) is the Average Information matrix. For structured covariance factors, `mmes()` differentiates the factorized mixed-model solve analytically with respect to the covariance parameters and assembles the AI system from those derivatives. Parameters are represented in working coordinates chosen to respect covariance constraints, and the proposed update is protected by trust scaling and a global exact-likelihood backtracking procedure. For nonlinear covariance parameterizations the AI matrix uses first covariance derivatives, rather than adding second derivatives of the covariance model that belong to an observed-Hessian formulation. The `vpredict()` function can subsequently use estimated variance-covariance information and the delta method to obtain standard errors for functions such as heritabilities and genetic correlations.
+Here \(\theta\) denotes the working covariance-parameter vector, \(s(\theta)\) is the REML score, and \(AI(\theta)\) is the Average Information matrix. For structured covariance factors, `mmes()` differentiates the factorized mixed-model solve analytically with respect to the covariance parameters and assembles the AI system from those derivatives. Parameters are represented in working coordinates chosen to respect covariance constraints, and the proposed update is protected by trust scaling and a global exact-likelihood backtracking procedure. For nonlinear covariance parameterizations the AI matrix uses first covariance derivatives, rather than adding second derivatives of the covariance model that belong to an observed-Hessian formulation. The `vcDelta()` function can subsequently use estimated variance-covariance information and the delta method to obtain standard errors for functions such as heritabilities and genetic correlations.
 
-Please refer to the canonical papers listed in the Literature section to check how the algorithms work. We have tested widely the methods to make sure they provide the same solution when the likelihood behaves well, but for complex problems they might lead to slightly different answers. If you have any concern please contact me at cova_ruber@live.com.mx.
+Please refer to the canonical papers listed in the Literature section to check how the algorithms work. We have tested widely the methods to make sure they provide the same solution when the likelihood behaves well, but for complex problems they might lead to slightly different answers. If you have any concern please contact me at covaruberpaz@gmail.com.
 
 In the following section we will go in detail over several examples on how to use mixed models in univariate and multivariate case and their use in quantitative genetics.
 
@@ -150,7 +150,7 @@ ans1 <- mmes(Yield~1,
   data=DT,
   control = mmes_control(convergence = list(maxIters = 1L), diagnostics = list(verbose = FALSE)))
 summary(ans1)$varcomp
-vpredict(ans1, h2 ~ V1 / ( V1 + (V3/5) + (V5/10) ) )
+vcDelta(ans1, h2 ~ V1 / ( V1 + (V3/5) + (V5/10) ) )
 ```
 That is an estimate of broad-sense heritability.
 
@@ -185,8 +185,8 @@ attr(Di, "inverse")=TRUE
 #                  control=mmes_control(convergence=list(maxIters=10),
 #                    diagnostics=list(verbose=FALSE)))
 # (summary(ans.ADE)$varcomp)
-# vpredict(ans.ADE, h2 ~ (V1) / ( V1+V3) ) # narrow sense
-# vpredict(ans.ADE, h2 ~ (V1+V2) / ( V1+V2+V3) ) # broad-sense
+# vcDelta(ans.ADE, h2 ~ (V1) / ( V1+V3) ) # narrow sense
+# vcDelta(ans.ADE, h2 ~ (V1+V2) / ( V1+V2+V3) ) # broad-sense
 ```
 
 This example illustrates how marker-derived additive and dominance relationship structures can be associated with random effects and used to estimate additive and dominance variance components, from which narrow- and broad-sense heritability functions can be formed. In the current Henderson-based `mmes()` interface, `vsm()` defines the covariance structure of a random term. When a matrix supplied through `Gu` is already a precision matrix, as `Ai` and `Di` are in the code above, it is converted to sparse form and marked with `attr(..., "inverse")=TRUE`. Thus the solver can use the supplied precision directly rather than inverting it internally. This replaces the older `formulation="direct"` direct-inversion distinction.
@@ -214,9 +214,9 @@ summary(modFD)
 In the previous example `atm()` is used as a covariance-shaping factor inside `vsm()`. It permits selected levels of the factor—in this case Locations 3 and 4—to have their own relative diagonal variance parameters within the random-effect covariance. In the current parameterization the covariance factor is normalized and `vsm()` supplies one product-level variance scale, so the selected-level parameters describe variance ratios rather than redundant absolute scales. The residual term similarly uses `dsm(Location)` to allow location-specific residual variances.
 
  
-### 3) Using the vpredict calculator
+### 3) Using the vcDelta calculator
 
-Sometimes the user needs to calculate ratios or functions of specific variance-covariance components and obtain the standard errors for such parameters. Examples of these are the genetic correlations, heritabilities, etc. Using the CPdata we will show how to estimate the heritability and the standard error using the `vpredict()` function that uses the delta method to come up with these parameters. This can be extended for any linear combination of the variance components.
+Sometimes the user needs to calculate ratios or functions of specific variance-covariance components and obtain the standard errors for such parameters. Examples of these are the genetic correlations, heritabilities, etc. Using the CPdata we will show how to estimate the heritability and the standard error using the `vcDelta()` function that uses the delta method to come up with these parameters. This can be extended for any linear combination of the variance components.
 
 
 #### 3.1) Standar error for heritability
@@ -239,10 +239,10 @@ ans <- mmes(color~1,
   control = mmes_control(convergence = list(maxIters = 10),
   diagnostics = list(verbose = FALSE)))
 summary(ans)$varcomp
-vpredict(ans, h2 ~ (V1) / ( V1+V2) )
+vcDelta(ans, h2 ~ (V1) / ( V1+V2) )
 
 ```
-The same can be used for multivariate models. Please check the documentation of the `vpredict` function to see more examples.
+The same can be used for multivariate models. Please check the documentation of the `vcDelta` function to see more examples.
 
 ### 4) Half and full diallel designs (use of the overlay)
 
@@ -709,7 +709,7 @@ are not. Covariances are retained in factorized form: request a small explicit
 covariance with `covmatrix_mmes(..., se=FALSE)` rather than using `theta`.
 Coefficient PEVs and covariance-parameter standard errors are unavailable on
 this path, so it cannot supply the uncertainty needed by the earlier
-heritability/`vpredict()` examples.
+heritability/`vcDelta()` examples.
 
 EM can be much slower than AI near variance boundaries, and 500 updates do
 not guarantee convergence. A nonconverged fit produces a warning; inspect
@@ -773,52 +773,182 @@ Now we fit an unstructured model for a legendre polynomial with two traits and a
 
 ### 1) Partitioned model
 
-Marker-effect BLUPs can be recovered from an equivalent GBLUP parameterization by exploiting the relationship between the marker matrix \(M\), the genomic covariance \(MM^\prime\), and the corresponding genotype BLUPs. The example below fits the marker model directly and then fits a partitioned GBLUP model based on \(MM^\prime\). Marker effects are recovered from genotype effects with the linear transformation \(M^\prime(MM^\prime)^{-1}\), using the regularized inverse constructed in the example. This illustrates the algebraic equivalence of the two parameterizations under the covariance scaling used here.
+The marker model and the partitioned GBLUP model are two ways to represent the genetic signal. With marker effects \(a \sim N(0,\sigma_a^2 I)\), individual genetic values are \(u=Ma\), with covariance \(\sigma_a^2MM^\prime\). The example fits both models using `mmes()`, recovers the marker BLUPs, and compares marker and new-individual prediction-error standard errors (SEs).
 
-```{r}
+To stabilize the inverse, the partitioned model uses \(K=MM^\prime+\epsilon I\), where \(\epsilon=10^{-4}\). This ridge can be interpreted as \(u=Ma+\eta\), with independent \(\eta\sim N(0,\epsilon\sigma_a^2 I)\). For \(A=M^\prime K^{-1}\), the recovered marker BLUP and its full prediction-error covariance are
+
+\[
+\widehat a=A\widehat u,\qquad
+C_{aa}=A C_{uu} A^\prime+\sigma_a^2(I-AM),
+\]
+
+where \(C_{uu}\) is the individual-effect block of the full coefficient error covariance. The second term accounts for uncertainty in marker directions not determined by the individual effects. Thus, transforming \(C_{uu}\) alone does not give the marker PEV.
+
+For new marker profiles \(M_*\), the genetic-value PEV is \(M_*C_{aa}M_*^\prime\). The full covariance \(C_{aa}\), including off-diagonal marker covariances, must be used in this calculation; only after propagating it to the new individuals do we take the diagonal to obtain marginal SEs. Retaining the full new-individual PEV also permits SEs for contrasts between predictions. The script additionally shows a smaller-matrix equivalent for the prediction PEV, useful when forming the full marker-by-marker covariance would be too costly.
+
+For genuinely new individuals, replace `Mnew <- M` below with their marker matrix, using the same marker encoding, centering, scaling and column order as `M`. The reported `mean` is the fixed intercept plus genetic value; it excludes a new `Rowf` effect and residual error.
+
+The `Ci` matrix returned by `postPEV(..., mode = 2L)` is the full joint coefficient error covariance. Mode 2 can require substantial memory, so this full-covariance example is intended for data sizes where that matrix is manageable. To keep the vignette build short, the code from this point on is shown but not evaluated; set `eval=TRUE` in these chunks to run it.
+
+```{r partitioned-marker-pev, eval=FALSE, fig.width=6, fig.height=6}
 library(sommer)
-data("DT_cpdata", package="enhancer")
+data("DT_cpdata", package = "enhancer")
 DT <- DT_cpdata
 M <- GT_cpdata
 
 ################
 # MARKER MODEL
 ################
-mix.marker <- mmer(Yield~1,
-                   random=~Rowf+vsr(list(M)),
-                   rcov=~units,data=DT, 
-                   nIters = 1, verbose = FALSE)
+mix.marker <- mmes(
+  Yield ~ 1,
+  random = ~ Rowf + vsm(ism(M)),
+  rcov = ~ units,
+  data = DT,
+  control = mmes_control(
+    formulation = "direct",
+    convergence = list(maxIters = 30L),
+    diagnostics = list(verbose = TRUE)
+  )
+)
+mix.marker <- postPEV(mix.marker, mode = 2L)
+stopifnot(isTRUE(mix.marker$convergence))
 
+km <- match("vsm(ism(M))", names(mix.marker$uList))
+stopifnot(!is.na(km))
+rr <- mix.marker$partitions[[km]][1, ]
+im <- seq.int(rr[1], rr[2])
+ord <- match(colnames(M), rownames(mix.marker$uList[[km]]))
+stopifnot(!anyNA(ord), !anyDuplicated(ord), length(im) == ncol(M))
+im <- im[ord]
 
-me.marker <- mix.marker$U$`u:M`$Yield
+me.marker <- drop(mix.marker$bu[im, , drop = FALSE])
+PEV.marker <- as.matrix(mix.marker$Ci[im, im, drop = FALSE])
+pev.marker <- diag(PEV.marker)
+se.marker <- sqrt(pev.marker)
 
 ################
 # PARTITIONED GBLUP MODEL
 ################
+epsilon <- 1e-4
+MMT <- tcrossprod(M)
+K <- MMT + diag(epsilon, nrow(M))
+Kinv <- chol2inv(chol(K))
+dimnames(Kinv) <- dimnames(MMT)
+MTMMTinv <- t(M) %*% Kinv
 
-MMT <-tcrossprod(M) ## MM' = additive relationship matrix 
-MMTinv<-solve(MMT + diag(1e-4, nrow(MMT), nrow(MMT))) ## inverse
-MTMMTinv<-t(M)%*%MMTinv # M' %*% (M'M)-
-MMTinv <- as(as(as( MMTinv,  "dMatrix"), "generalMatrix"), "CsparseMatrix")
-attr(MMTinv, 'inverse')=TRUE
+MMTinv <- as(as(as(Kinv, "dMatrix"), "generalMatrix"), "CsparseMatrix")
+attr(MMTinv, "inverse") <- TRUE
 
-mix.part <- mmes(Yield~1,
-  random=~Rowf+vsm(ism(id), Gu=MMTinv),
-  rcov=~units,
-  data=DT,
-  control = mmes_control(convergence = list(maxIters = 1L),
-  diagnostics = list(verbose = FALSE)))
+mix.part <- mmes(
+  Yield ~ 1,
+  random = ~ Rowf + vsm(ism(id), Gu = MMTinv),
+  rcov = ~ units,
+  data = DT,
+  control = mmes_control(
+    convergence = list(maxIters = 30L),
+    diagnostics = list(verbose = TRUE)
+  )
+)
+mix.part <- postPEV(mix.part, mode = 2L)
+stopifnot(isTRUE(mix.part$convergence))
 
-#convert BLUPs to marker effects me=M'(M'M)- u
-me.part<-MTMMTinv%*%matrix(mix.part$uList$`vsm(ism(id), Gu = MMTinv`,ncol=1)
+kp <- grep("ism(id)", names(mix.part$uList), fixed = TRUE)
+stopifnot(length(kp) == 1L)
+rr <- mix.part$partitions[[kp]][1, ]
+iu <- seq.int(rr[1], rr[2])
+ord <- match(rownames(M), rownames(mix.part$uList[[kp]]))
+stopifnot(!anyNA(ord), !anyDuplicated(ord), length(iu) == nrow(M))
+iu <- iu[ord]
 
-# compare marker effects between both models
-plot(me.marker,me.part)
+uhat <- mix.part$bu[iu, , drop = FALSE]
+PEV.u <- as.matrix(mix.part$Ci[iu, iu, drop = FALSE])
+sigma2.a <- as.numeric(mix.part$theta[[kp]])
+stopifnot(length(sigma2.a) == 1L, sigma2.a >= 0)
 
+A <- MTMMTinv
+me.part <- drop(A %*% uhat)
 
+# Includes uncertainty in marker directions not identified by training data.
+Q <- sigma2.a * (diag(ncol(M)) - A %*% M)
+PEV.marker.part <- Q + A %*% PEV.u %*% t(A)
+PEV.marker.part <- (PEV.marker.part + t(PEV.marker.part)) / 2
+pev.marker.part <- diag(PEV.marker.part)
+se.marker.part <- sqrt(pev.marker.part)
+
+################
+# NEW INDIVIDUALS
+################
+# Replace M with new marker profiles for genuinely new individuals.
+# Keep the training marker order, coding, centering and scaling.
+Mnew <- M
+stopifnot(identical(colnames(Mnew), colnames(M)))
+
+g.marker <- drop(Mnew %*% me.marker)
+g.part <- drop(Mnew %*% me.part)
+
+# Use FULL marker error covariance before extracting individual variances.
+PEV.g.marker <- Mnew %*% PEV.marker %*% t(Mnew)
+PEV.g.part <- Mnew %*% PEV.marker.part %*% t(Mnew)
+
+predictions <- data.frame(
+  id = rownames(Mnew),
+  genetic.marker = g.marker,
+  genetic.SE.marker = sqrt(diag(PEV.g.marker)),
+  genetic.part = g.part,
+  genetic.SE.part = sqrt(diag(PEV.g.part))
+)
+
+################
+# INTERCEPT + GENETIC VALUE
+################
+ib.marker <- match("Intercept", rownames(mix.marker$bu))
+ib.part <- match("Intercept", rownames(mix.part$bu))
+stopifnot(!is.na(ib.marker), !is.na(ib.part))
+
+Cba.marker <- as.matrix(mix.marker$Ci[ib.marker, im, drop = FALSE])
+Cba.part <- as.matrix(mix.part$Ci[ib.part, iu, drop = FALSE]) %*% t(A)
+cross.marker <- drop(Mnew %*% t(Cba.marker))
+cross.part <- drop(Mnew %*% t(Cba.part))
+one <- rep(1, nrow(Mnew))
+
+PEV.mean.marker <- PEV.g.marker +
+  as.numeric(mix.marker$Ci[ib.marker, ib.marker]) +
+  outer(one, cross.marker) + outer(cross.marker, one)
+PEV.mean.part <- PEV.g.part +
+  as.numeric(mix.part$Ci[ib.part, ib.part]) +
+  outer(one, cross.part) + outer(cross.part, one)
+
+predictions$mean.marker <- as.numeric(mix.marker$bu[ib.marker]) + g.marker
+predictions$mean.SE.marker <- sqrt(diag(PEV.mean.marker))
+predictions$mean.part <- as.numeric(mix.part$bu[ib.part]) + g.part
+predictions$mean.SE.part <- sqrt(diag(PEV.mean.part))
+
+################
+# SMALLER-MATRIX EQUIVALENT
+################
+# Avoids forming a p-by-p marker PEV matrix when only predictions are needed.
+S <- Mnew %*% t(M)
+B <- S %*% Kinv
+PEV.g.part.small <- sigma2.a * (tcrossprod(Mnew) - B %*% t(S)) +
+  B %*% PEV.u %*% t(B)
+
+stopifnot(
+  max(abs(PEV.g.part - PEV.g.part.small)) < 1e-7,
+  all(is.finite(se.marker)),
+  all(is.finite(se.marker.part)),
+  all(is.finite(as.matrix(predictions[, -1])))
+)
+
+print(head(predictions))
+print(c(
+  max.marker.effect.difference = max(abs(me.marker - me.part)),
+  max.marker.SE.difference = max(abs(se.marker - se.marker.part))
+))
+plot(me.marker, me.part, xlab = "Direct marker BLUP", ylab = "Recovered marker BLUP")
+abline(0, 1, col = "red")
 ```
 
-Under the covariance construction and regularization used in this example, the two parameterizations produce the corresponding marker-effect predictions through the stated linear transformation. Their relative computational cost depends on the numbers of records, genotypes and markers and on the solver formulation; therefore the partitioned form should not be assumed to be universally faster.
+In this example, the direct marker and partitioned fits should give nearly identical results; any small discrepancy reflects the ridge in the partitioned relationship matrix. The memory-saving expression computes prediction covariance directly from the \(n\times n\) individual-effect covariance block and avoids storing the \(p\times p\) marker PEV. The relative computational cost of the two model parameterizations depends on the numbers of records, genotypes and markers and on solver formulation, so the partitioned form should not be assumed to be universally faster.
 
 
 ### 2) UDU' decomposition
@@ -827,7 +957,7 @@ An eigendecomposition of a symmetric relationship matrix can be written \(A=UDU^
 
 To keep these rotation examples quick, the wheat data are restricted to 200 lines and 100 markers, and each fit is capped at one REML iteration. Increase these limits for a full analysis.
 
-```{r}
+```{r, eval=FALSE}
 
 data("DT_wheat", package="enhancer")
 rownames(GT_wheat) <- rownames(DT_wheat)
@@ -885,7 +1015,7 @@ The transformed and untransformed formulations are algebraically equivalent unde
 
 Another example of how usefult this can be is in the multi-trait models:
 
-```{r}
+```{r, eval=FALSE}
 
 data("DT_wheat", package="enhancer")
 rownames(GT_wheat) <- rownames(DT_wheat)
@@ -929,7 +1059,7 @@ Estimating variance components has been a topic of interest for the breeding com
 
 #### North Carolina Design I (Nested design)
 
-```{r}
+```{r, eval=FALSE}
 
 data(DT_expdesigns, package="enhancer")
 DT <- DT_expdesigns$car1
@@ -978,7 +1108,7 @@ As can be seen the REML method is easier than manipulating the MS and we arrive 
 
 #### North Carolina Design II (Factorial design)
 
-```{r}
+```{r, eval=FALSE}
 DT <- DT_expdesigns$car2
 DT <- aggregate(yield~set+male+female+rep, data=DT, FUN = mean)
 DT$setf <- as.factor(DT$set)
@@ -1044,7 +1174,7 @@ As can be seen, the REML method is easier than manipulating the MS and we arrive
 Gualdron-Duarte et al. (2014) and Bernal-Rubio et al. (2016) proved that in (SingleStep)GBLUP or RRBLUP/SNP-BLUP, dividing the estimate of the marker effect by its standard error is mathematically equivalent to fixed regression EMMAX GWAS, even if markers are estimated as random effects in GBLUP and as fixed effects in EMMAX. That way fitting a GBLUP model is enough to perform GWAS for additive and on-additive effects.
 
 Let us use the DT_cpdata dataset to explore the GWAS by GBLUP method
-```{r}
+```{r, eval=FALSE}
 data(DT_cpdata, package="enhancer")
 DT <- DT_cpdata
 GT <- GT_cpdata[,1:200]
@@ -1056,7 +1186,7 @@ k <- 1 # to be used for degrees of freedom (number of levels in fixed effects)
 ```
 First we fit a regular GWAS/EMMAX using the GWAS function available in sommer that first calculates variance components and then fits a regression marker by marker as a fixed effect.
 
-```{r}
+```{r, eval=FALSE}
 ###########################
 #### Regular GWAS/EMMAX approach
 ###########################
@@ -1069,7 +1199,7 @@ First we fit a regular GWAS/EMMAX using the GWAS function available in sommer th
 
 To compare EMMAX to the approach proposed by Gualdron-Duarte et al. (2014) and Bernal-Rubio et al. (2016) we will start fitting an RRBLUP/SNP-BLUP model to show that the estimate of the marker effect by its standard error is mathematically equivalent to fixed regression EMMAX GWAS.
 
-```{r}
+```{r, eval=FALSE}
 # ###########################
 # #### GWAS by RRBLUP approach
 # ###########################
@@ -1087,7 +1217,7 @@ To compare EMMAX to the approach proposed by Gualdron-Duarte et al. (2014) and B
 ```
 Instead of fitting the RRBLUP/SNP-BLUP model we can fit a GBLUP model which is less computationally demanding and recover marker effects and their standard errors from the genotype effects.
 
-```{r}
+```{r, eval=FALSE}
 # ###########################
 # #### GWAS by GBLUP approach
 # ###########################
@@ -1114,7 +1244,7 @@ Instead of fitting the RRBLUP/SNP-BLUP model we can fit a GBLUP model which is l
 ```
 Now we can look at the p-values coming from the 3 approaches to indeed show that results are equivalent.
 
-```{r}
+```{r, eval=FALSE}
 ###########################
 #### Compare results
 ###########################

@@ -171,10 +171,17 @@ not fit models, benchmark methods, or change hardware settings.</p>
      naMethodX = &quot;exclude&quot;, naMethodY = &quot;exclude&quot;,
      naMethodRandom = &quot;exclude&quot;, naMethodR = &quot;exclude&quot;,
      contrasts = NULL, family = stats::gaussian(), vcc = NULL,
-     covPar = NULL, control = mmes_control(), .internal = NULL)
+     covPar = NULL, parameters = list(), curves = list(), start = NULL,
+     method = mmes_method(), control = mmes_control(),
+     familyParameters = list())
+
+mmes_method(objective = &quot;reml&quot;, integration = &quot;auto&quot;,
+            approximation = &quot;auto&quot;, task = &quot;fit&quot;)
 
 mmes_control(
-  formulation = &quot;henderson&quot;, task = list(), representation = list(),
+  formulation = &quot;henderson&quot;, optimizer = list(), mode = list(),
+  working = list(), likelihood = list(), population = list(),
+  inference = list(), representation = list(),
   solve = list(), logdet = list(), score = list(), curvature = list(),
   update = list(), proposal = list(), convergence = list(),
   output = list(), execution = list(), diagnostics = list()
@@ -183,13 +190,251 @@ mmes_control(
 <p><code>fixed</code>, <code>random</code>, <code>rcov</code>, <code>data</code>, and <code>W</code> remain model inputs. <code>weights</code>
 declares independent blocks in a supplied <code>W</code>; it does not create weights.
 <code>family</code>, <code>vcc</code>, <code>covPar</code>, missing-data policies, and <code>contrasts</code> retain their
-statistical or data-preparation roles. <code>.internal</code> is reserved for package
-recursion and is not a user control.</p>
+statistical or data-preparation roles. <code>parameters</code> declares unknown quantities
+with <code>parameter()</code>; <code>curves</code> declares named native curves
+referenced by <code>curve_term(&quot;name&quot;)</code> in the formula. <code>start</code> supplies natural-scale
+model starts; <code>familyParameters</code> configures fixed/estimated family nuisance
+parameters. These are model inputs, not numerical controls.</p>
+<p><code>mmes_method()</code> declares objective, integration, approximation, and fit/solve
+task. Its defaults preserve Gaussian REML and historical PQL for ordinary
+non-Gaussian mixed models, with REML Gaussian working fits. This is <strong>not</strong>
+an exact non-Gaussian REML likelihood. Explicit native Laplace requires
+<code>mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;)</code> and an eligible model.
+Non-Gaussian mixed exact integration, PQL with explicit exact/Laplace integration,
+and nonlinear PQL are rejected rather than silently substituted.</p>
 <p><code>mmes_control()</code> validates top-level and nested module names. Unknown fields,
 duplicate names, and malformed named lists error. Removed options are not
 accepted through <code>...</code>, aliases, or a legacy <code>engine</code> argument. Controls record
 requests; they do not fit a model or establish model-specific eligibility.
 Fitting validation remains authoritative.</p>
+<h1 id="traditional-nonlinear-fixed-means">Traditional nonlinear fixed means</h1>
+<p><code>curves=list(curve=nonlinear_curve(&quot;time&quot;, &quot;exponential&quot;))</code>, referenced
+as <code>curve_term(&quot;curve&quot;)</code> in the formula, adds the fixed mean
+<code>asymptote * exp(-rate * time)</code> to ordinary formula contributions.
+<code>&quot;logistic&quot;</code> and <code>&quot;saturation&quot;</code> provide logistic growth and
+Michaelis-Menten saturation, respectively. These are traditional parametric
+curves.</p>
+<pre><code class="language-r">fit &lt;- mmes(
+  fixed = y ~ 0 + curve_term(&quot;curve&quot;),
+  random = ~ group,
+  data = dat,
+  curves = list(curve = nonlinear_curve(&quot;time&quot;, &quot;exponential&quot;)),
+  start = list(parameters = c(asymptote = 4, rate = 0.6)),
+  method = mmes_method(objective = &quot;ml&quot;),
+  control = mmes_control(
+    optimizer = list(algorithm = &quot;nlminb&quot;, gradient = &quot;analytic&quot;),
+    convergence = list(maxIters = 500L,
+                       likelihoodTol = 1e-8, parameterTol = 1e-6),
+    output = list(inverse = 0L)
+  )
+)
+coef(fit)
+predict(fit, newdata = dat)
+predict(fit, newdata = data.frame(time = c(1, 2)), re.form = NA)
+</code></pre>
+<p>The curve parameters are fixed; random terms remain additive Gaussian
+effects. Gaussian integration is exact. The residual variance and random
+covariance parameters are estimated jointly with the fixed mean.
+Positive curve parameters use log coordinates; starts and coefficients
+use natural coordinates. Automatic starts are deterministic, with no RNG
+use or automatic input scaling. Nonlinear input missingness follows
+<code>naMethodX</code> and shares the ordinary observation mask.</p>
+<p>The exact Gaussian path requires univariate Gaussian identity ML, Henderson,
+at least one random term, and independent homogeneous residuals.
+Unsupported controls error rather than selecting a different model.
+REML, direct/PQL fitting, structured residuals, and weights are not supported
+on this route. Fixed-only curves use the reference specification route.
+Multiple independent or jointly correlated random curve parameters are
+supported as described below.</p>
+<p>All existing native response families are also available, including ordinal,
+nominal, zero-inflated and <code>familym()</code> mixtures. These use complete analytic
+Laplace ML. The traditional curve contributes to the <strong>link predictor</strong>;
+it is shared across traits and every nonreference nominal logit. Family
+nuisance choices use the <code>mmes(familyParameters=)</code> argument;
+outer/mode/quadrature choices use <code>optimizer</code>, <code>mode</code>, and <code>population</code>.
+For example, <code>family=nbinom2(theta=3)</code> with
+<code>method=mmes_method(objective=&quot;ml&quot;), familyParameters=list(theta=3, estimate=FALSE)</code> fixes the NB2 shape. A zero-component regression uses
+<code>family=zipoisson(zero=~treatment)</code>.</p>
+<p>For these families <code>type=&quot;response&quot;</code> returns response means or category
+probabilities and <code>type=&quot;link&quot;</code> returns predictors. Categorical mixtures
+return trait-named lists. Population prediction integrates additive and
+curve deviations jointly, including covariance between nominal logits;
+it is not inverse-link at zero random effects. Accuracy and workspace
+failures are explicit. <code>simulate(re.form=&quot;conditional&quot;)</code> draws observations
+at fitted modes; <code>simulate(re.form=&quot;population&quot;)</code> draws fresh prior random
+effects before evaluating the nonlinear predictor. A supplied <code>seed</code> is
+local to simulation. Neither operation computes uncertainty.</p>
+<p>Fitting computes no SE, PEV, parameter covariance, or outer observed Hessian.
+Uncertainty remains strictly post-fit:</p>
+<pre><code class="language-r">post &lt;- post_nonlinear(fit, mode=2)
+vcov(post)                         # Natural fixed/curve covariance
+vcov(post, type=&quot;conditional&quot;)     # Conditional mode covariance
+vcov(post, type=&quot;random&quot;)          # Empirical Bayes approximate PEV
+confint(post)                      # Working-normal, positive curves transformed
+predict(post, newdata=dat, interval=&quot;confidence&quot;, cov.fit=TRUE)
+predict(post, newdata=dat, re.form=&quot;population&quot;, interval=&quot;prediction&quot;)
+</code></pre>
+<p><code>postPEV()</code> dispatches to the same nonlinear implementation. Conditional
+mode covariance and estimated-parameter approximate PEV are distinct;
+neither is an exact unconditional frequentist PEV. Numerical choices use
+<code>inference</code> in <code>mmes_control()</code>. Prediction intervals are
+normal approximations for scalar response-scale outputs, while categorical
+probabilities support confidence intervals. <code>summary()</code> displays saved
+uncertainty without computing it; <code>summary(inference=TRUE)</code> requests it.
+<code>AIC()</code>/<code>BIC()</code> count all free coordinates. Model comparisons require
+regular nested ordinary fixed terms with the same nonlinear architecture;
+automatic nonlinear or variance-boundary tests are rejected.
+New conditional predictions must use
+represented random levels and the fitted covariance basis.
+For these additive Gaussian models, the population mean equals the
+zero-random-effect mean. See <code>?nonlinear_curve</code> for curve equations,
+parameter names, restrictions, and identification diagnostics.</p>
+<p>Nonlinear scalability can be inspected without changing the model:</p>
+<pre><code class="language-r">ctrl &lt;- mmes_control(diagnostics=list(profile=&quot;force&quot;))
+fit &lt;- mmes(y~0+curve_term(&quot;curve&quot;), random=~group, data=dat,
+  curves=list(curve=nonlinear_curve(&quot;time&quot;)),
+  method=mmes_method(objective=&quot;ml&quot;), control=ctrl)
+profile &lt;- profile_nonlinear(fit, replications=3L)
+profile$table
+fit$executionPlan$dimensions
+fit$executionPlan$memory
+</code></pre>
+<p>Preparation, outer optimization, mode work, initialization and convergence
+diagnostics are recorded separately. Kernel times are inclusive, overlapping,
+and not additive. Memory reports retained R object sizes and the declared
+admission policy, not native peak RSS. The nonlinear sparse workspace guard
+bounds factor fill by connected random components before Hessian assembly:
+independent groups retain linear admission, whereas a large connected
+relationship graph may be rejected conservatively. Prediction and post-fit
+inference keep their separate memory checks. The reproducible installed
+benchmark is <code>system.file(&quot;benchmarks&quot;, &quot;nonlinear-qualification.R&quot;, package=&quot;sommer&quot;)</code>; it varies observations and groups across exact Gaussian
+and Gaussian/Poisson random-curve paths. Timings are descriptive, never
+portable performance guarantees.</p>
+<h2 id="random-curve-parameters-laplace-ml">Random curve parameters (Laplace ML)</h2>
+<pre><code class="language-r">model &lt;- nonlinear_curve(&quot;time&quot;, &quot;exponential&quot;,
+  random = list(rate = ~ vsm(ism(subject), sigma2 = 0.04)))
+fit &lt;- mmes(y ~ 0 + curve_term(&quot;curve&quot;), data = dat,
+  curves = list(curve = model),
+  method = mmes_method(objective = &quot;ml&quot;),
+  start = list(parameters = c(asymptote = 4, rate = 0.6)),
+  control = mmes_control(
+      mode = list(maxit = 100L, tol = 1e-8, stepTol = 1e-8,
+                  warmStart = &quot;off&quot;, starts = &quot;deterministic&quot;),
+      population = list(order = 20L, maxOrder = 160L, tol = 1e-7),
+    convergence = list(maxIters = 500L),
+    diagnostics = list(verbose = FALSE)))
+</code></pre>
+<p>Here <code>log(rate_j) = log(rate) + b_j</code>. Any one parameter of the three
+traditional curves can vary; positive parameters use log coordinates,
+and logistic midpoint uses identity coordinates. An optional ordinary
+<code>random=~subject</code> adds independent additive effects. Supported covariance
+descriptors and known relationship precision retain their existing conventions.
+One unit-incidence curve coordinate per row is required. Exact zero random
+variance is unsupported; with additive effects retained, remove its declaration
+for the zero-curve-variance model.</p>
+<p>The mode solver uses exact conditional curvature, safeguards Newton steps,
+and compares deterministic starts. Laplace scores include mode motion and
+third curve derivatives. No uncertainty or PEV calculations are introduced.
+Mode diagnostics report failures and competing candidates; they
+do not certify a global optimum.</p>
+<p>Conditional predictions use fitted curve modes (<code>re.form=NULL</code>); <code>re.form=NA</code>
+uses shared, zero-deviation parameters. <code>re.form=&quot;population&quot;</code> integrates
+against the fitted prior variance with increasing-order Gaussian quadrature,
+and errors if the requested agreement is not reached. This is a population
+mean, not an uncertainty calculation. New-data conditional/population
+predictions currently require represented groups and the fitted covariance
+basis. The fitted object retains <code>groupParameters</code> and <code>curveRandomMode</code>.</p>
+<h2 id="structured-and-reduced-rank-random-covariance">Structured and reduced-rank random covariance</h2>
+<p>The nonlinear paths have dedicated numerical checks for <code>ism()</code>, <code>dsm()</code>,
+<code>usm()</code>, <code>ar1m()</code>, <code>csm()</code>, <code>fam()</code> (heterogeneous or homogeneous specifics),
+and representative Kronecker combinations. <code>fam()</code> requires positive specific
+variances. Known positive-definite relationship precision keeps the usual <code>Gu</code>
+convention. Other constructors are eligible only when their evaluator and
+derivative contracts match; eligibility alone is not comprehensive validation.</p>
+<p>Pure <code>rrm()</code> factors are supported in both ordinary additive effects and
+random curve parameters:</p>
+<pre><code class="language-r">model &lt;- nonlinear_curve(&quot;time&quot;, &quot;exponential&quot;,
+  random = list(rate = ~ vsm(rrm(environment, k = 1), ism(subject))))
+</code></pre>
+<p>Reduced-rank effects use <code>b = L v</code>, with a nonsingular Gaussian latent prior.
+The existing normalized loading convention is retained; there is no singular
+inverse, added ridge, or artificial specific variance. Loading-dependent
+designs and their analytic derivatives enter the exact Gaussian or full
+Laplace score. The declared curve incidence is still one unit per observation;
+weighted latent loadings are internal, not a new random-slope API.</p>
+<p><code>randomMode</code>, <code>curveRandomMode</code> and <code>groupParameters</code> use restored original
+coordinates. <code>latentRandomMode</code> and <code>randomCoordinates</code> retain the latent point
+mode and dimensions. Predictions rebuild the saved basis; population means use
+the implied marginal prior variance. Neither latent modes nor these population
+integrals are PEV or parameter uncertainty. Existing post-fit inference guards
+remain in force. No new numerical controls are needed for this parameterization.</p>
+<h2 id="multiple-random-curve-parameters">Multiple random curve parameters</h2>
+<p>Existing named formulas and all <code>vsm()</code> arguments keep their syntax and
+meaning. Separate named formulas specify independent Gaussian parameter blocks:</p>
+<pre><code class="language-r">model &lt;- nonlinear_curve(&quot;time&quot;, random=list(
+  asymptote=~vsm(ism(subject), sigma2=0.04),
+  rate=~vsm(ism(subject), sigma2=0.01)))
+</code></pre>
+<p>For correlated deviations, use the separate <code>joint</code> argument:</p>
+<pre><code class="language-r">model &lt;- nonlinear_curve(&quot;time&quot;, joint=list(
+  parameters=c(&quot;asymptote&quot;,&quot;rate&quot;),
+  random=~vsm(usm(.parameter), ism(subject), sigma2=0.04)))
+</code></pre>
+<p>The internal <code>.parameter</code> axis follows <code>joint$parameters</code> in that exact order.
+It is a covariance-shaping factor, not a user data column or the final grouping
+term. <code>usm()</code> models cross-parameter covariance; <code>dsm()</code>, <code>fam()</code>, <code>rrm()</code> and
+other eligible native descriptors retain their existing semantics.
+Known relationships remain <code>Gu</code> precisions. No response replication or
+user-data reshaping is needed. A joint block can coexist with independent
+formulas for other parameters, but the parameter names cannot overlap.
+Ordinary additive effects remain separate independent <code>mmes(random=~...)</code>
+terms; their cross-covariance with curve parameters is not supported.
+Reports qualify covariance terms by <code>curve[parameter]</code> or the joint parameter
+names, avoiding ambiguous names when grouping formulas coincide. <code>vcc</code> retains
+its existing indexed/named constraint semantics.</p>
+<p>Positive parameters vary on their log coordinates; logistic midpoint varies
+on its identity coordinate. All cross-parameter second and third derivatives
+enter exact conditional curvature and complete analytic Laplace scores.
+Population predictions integrate the <em>joint prior</em>, rather than integrating
+each parameter separately. Quadrature cost grows with its effective rank;
+existing <code>population</code> and <code>execution$denseMemoryMB</code> controls
+apply and failure is explicit. Conditional prediction, generative simulation
+and serialization retain the joint basis. PEV, group-parameter standard errors
+and prediction uncertainty remain explicitly post-fit.
+<code>vcov(fit, type=&quot;group&quot;)</code> explicitly requests natural-scale group-parameter
+covariance, including cross-parameter terms; it is not computed during fitting.</p>
+<h2 id="curve-and-parameter-declarations">Curve and parameter declarations</h2>
+<p>These are distinct random-effect locations:</p>
+<ul>
+<li><code>mmes(random=~group)</code> declares ordinary additive response-predictor effects.</li>
+<li><code>parameters=list(rate=parameter(fixed=~treatment, random=~group, link=&quot;log&quot;))</code>
+declares a regression for an unknown parameter used in a nonlinear formula.</li>
+<li>A native <code>nonlinear_curve(random=list(rate=~group))</code> declares curve-coordinate
+deviations; <code>joint</code> supplies an admitted correlated block.
+<code>optimizer$gradient=&quot;auto&quot;</code> preserves native analytic scores and selects the
+reported numerical method for reference expression models. An explicit
+<code>&quot;analytic&quot;</code> request is rejected for reference expressions rather than
+silently replaced by numerical derivatives. Native curves reject explicit
+<code>&quot;central&quot;</code>.</li>
+</ul>
+<p>Native curves use the public formula bridge:</p>
+<pre><code class="language-r">fit &lt;- mmes(y ~ 0 + curve_term(&quot;component&quot;), random = ~ group, data = dat,
+  curves = list(component = model),
+  start = list(parameters = natural_starts),
+  method = mmes_method(objective = &quot;ml&quot;),
+  control = mmes_control(mode = list(maxit = 100L, tol = 1e-8)))
+</code></pre>
+<p>Declared <code>parameter()</code> regression models have their own supported family,
+expression, and numerical workspace limits (30 declarations, 60 mean
+coefficients, 512 modes for nonexact integration). The dense reference route
+supports nuisance <code>familyParameters</code>, checked inference controls, simulation,
+and bounded joint predictor quadrature. It rejects RR covariance, weights,
+<code>W</code>, <code>vcc</code>, custom contrasts and nondefault
+representation/solver/update controls. Ordinary Gaussian models retain
+<code>representation=list(fixedRank=&quot;drop&quot;)</code>; this is not a license to drop
+unidentified nonlinear weights. Consult the model specification
+vignette rather than assuming every native curve layout is interchangeable.
+Unsupported combinations error; they do not enable a different estimator.</p>
 <h1 id="ownership-and-defaults">Ownership and defaults</h1>
 <p>The default control retains the established numerical bundle: Henderson
 formulation, REML fitting, exact AI curvature, EM recovery, no extrapolation,
@@ -211,14 +456,44 @@ the prior numerical bundle; they do not authorize new combinations.</p>
 <td align="left"><code>&quot;henderson&quot;</code>; <code>&quot;henderson&quot;</code> or <code>&quot;direct&quot;</code>.</td>
 </tr>
 <tr>
-<td align="left"><code>task</code></td>
-<td align="left">Fit versus known-covariance solve; objective; outer PQL</td>
-<td align="left"><code>mode=&quot;fit&quot;</code>, <code>objective=&quot;reml&quot;</code>, <code>pql=list(maxit=20L, tol=1e-5, estimateTheta=FALSE, warmStart=TRUE)</code>.</td>
+<td align="left"><code>method</code> (not a control module)</td>
+<td align="left">Objective, integration, approximation and task</td>
+<td align="left"><code>mmes_method(objective=&quot;reml&quot;, integration=&quot;auto&quot;, approximation=&quot;auto&quot;, task=&quot;fit&quot;)</code>. Ordinary non-Gaussian mixed auto fits preserve PQL/REML working fits. Laplace requires ML.</td>
+</tr>
+<tr>
+<td align="left"><code>optimizer</code></td>
+<td align="left">Outer optimizer policy</td>
+<td align="left"><code>maxit=NULL</code>, <code>gradient=&quot;auto&quot;</code>, <code>algorithm=&quot;nlminb&quot;</code>, <code>scoreTol=NULL</code>; gradient choices are <code>&quot;auto&quot;</code>, <code>&quot;analytic&quot;</code>, <code>&quot;central&quot;</code>. Auto preserves native analytic defaults and selects reported numerical derivatives for reference expressions; unsupported explicit requests error. <code>scoreTol</code> sets the nonlinear specification outer-score threshold; NULL uses 0.001. Gaussian AI/update modules retain their role. Do not duplicate conflicting <code>convergence$maxIters</code>.</td>
+</tr>
+<tr>
+<td align="left"><code>mode</code></td>
+<td align="left">Conditional random-effect mode</td>
+<td align="left"><code>maxit=100L</code>, <code>tol=1e-8</code>, <code>stepTol=1e-8</code>, <code>warmStart=&quot;auto&quot;</code>, <code>starts=&quot;deterministic&quot;</code>. Auto preserves native GLMM auto reuse and deterministic cold nonlinear modes; nonlinear explicit <code>&quot;on&quot;</code> errors. Non-default <code>stepTol</code> is supported only by nonlinear modes; native GLMM modes use <code>tol</code>.</td>
+</tr>
+<tr>
+<td align="left"><code>working</code></td>
+<td align="left">Outer PQL working fits</td>
+<td align="left"><code>maxit=20L</code>, <code>tol=1e-5</code>, <code>estimateTheta=FALSE</code>, <code>warmStart=TRUE</code>. <code>convergence</code> controls inner Gaussian fits.</td>
+</tr>
+<tr>
+<td align="left"><code>likelihood</code></td>
+<td align="left">Native likelihood algebra</td>
+<td align="left"><code>backend=&quot;auto&quot;</code>, <code>trace=&quot;panels&quot;</code>, <code>blocks=&quot;off&quot;</code>; backend selects random/observation algebra, not the Gaussian solver. Conditional-mode reuse belongs only to <code>mode$warmStart</code>.</td>
+</tr>
+<tr>
+<td align="left"><code>population</code></td>
+<td align="left">Nonlinear population quadrature</td>
+<td align="left"><code>order=20L</code>, <code>maxOrder=160L</code>, <code>tol=1e-7</code>; failure to meet accuracy/workspace limits errors.</td>
+</tr>
+<tr>
+<td align="left"><code>inference</code></td>
+<td align="left">Strictly post-fit nonlinear uncertainty</td>
+<td align="left">Native inference tolerances and conditioning safeguards; see the generated catalog for constructor defaults.</td>
 </tr>
 <tr>
 <td align="left"><code>representation</code></td>
 <td align="left">Equation/covariance representation</td>
-<td align="left"><code>compression=&quot;off&quot;</code>, <code>factorScores=&quot;none&quot;</code>, <code>fixedRank=&quot;error&quot;</code>, <code>equations=&quot;normal&quot;</code>, <code>sparseFactors=&quot;off&quot;</code>, <code>matrixFree=&quot;auto&quot;</code>; modes can inherit global options, and <code>equations</code> defaults to <code>&quot;saddle-point&quot;</code> if that mode is globally forced.</td>
+<td align="left"><code>compression=&quot;off&quot;</code>, <code>factorScores=&quot;none&quot;</code>, <code>fixedRank=&quot;error&quot;</code>, <code>equations=&quot;normal&quot;</code>, <code>sparseFactors=&quot;auto&quot;</code>, <code>gridAugment=&quot;auto&quot;</code>, <code>matrixFree=&quot;auto&quot;</code>; modes can inherit global options, and <code>equations</code> defaults to <code>&quot;saddle-point&quot;</code> if that mode is globally forced.</td>
 </tr>
 <tr>
 <td align="left"><code>solve</code></td>
@@ -238,7 +513,7 @@ the prior numerical bundle; they do not authorize new combinations.</p>
 <tr>
 <td align="left"><code>curvature</code></td>
 <td align="left">AI metric and reduced-direction assembly</td>
-<td align="left"><code>method=&quot;exact-ai&quot;</code>, <code>reduced=&quot;off&quot;</code>.</td>
+<td align="left"><code>method=&quot;exact-ai&quot;</code>, <code>assembly=&quot;sensitivity&quot;</code>, <code>reduced=&quot;off&quot;</code>.</td>
 </tr>
 <tr>
 <td align="left"><code>update</code></td>
@@ -283,7 +558,15 @@ Mode <code>0L</code> computes neither. Mode <code>1L</code> computes random-effe
 selected inverse without forming full <code>Ci</code>. Mode <code>2L</code> forms full <code>Ci</code> and
 computes PEVs. To defer this work, retain the default mode <code>0L</code> and
 <code>output$coefficientMatrix=TRUE</code>, then call <code>postPEV(fit, mode=1L)</code> for PEVs
-only or <code>postPEV(fit, mode=2L)</code> for PEVs and full <code>Ci</code>.</p>
+only or <code>postPEV(fit, mode=2L)</code> for PEVs and full <code>Ci</code>.
+Native Laplace GLMMs require <code>output$inverse=0L</code>; setting it to <code>1L</code> or <code>2L</code>
+is an error because all GLMM PEV work is post-fit. Use <code>postPEV()</code> after
+fitting. Laplace fixed-effect and covariance-parameter standard errors are
+likewise calculated on demand by <code>vcov()</code> or <code>summary()</code>. For Laplace
+prediction uncertainty, <code>predict(..., se.fit=TRUE)</code> uses bounded solve panels;
+<code>cov.fit=TRUE</code> requests the full covariance. Both use <code>execution$denseMemoryMB</code>
+and <code>output$panelSize</code>, and the default simulation memory budget also uses
+<code>execution$denseMemoryMB</code>.</p>
 <p>Options may supply defaults for experimental modes, memory budget/policy, and
 GPU settings. For example, a non-<code>NULL</code> <code>sommer.mme.denseMemoryMB</code> option
 replaces the <code>1000</code> MB default. Explicit control values override option-derived
@@ -299,6 +582,7 @@ availability can still affect execution.</p>
 <li><code>logdet$scaling</code>: <code>&quot;none&quot;</code> or <code>&quot;diagonal&quot;</code>.</li>
 <li><code>score$estimator</code>: <code>&quot;hutchinson&quot;</code> or <code>&quot;control-variate&quot;</code>.</li>
 <li><code>curvature$method</code>: <code>&quot;exact-ai&quot;</code> or <code>&quot;hybrid-ai&quot;</code>.</li>
+<li><code>curvature$assembly</code>: <code>&quot;sensitivity&quot;</code> (default) or <code>&quot;augmented-working&quot;</code>.</li>
 <li><code>update$method</code>: <code>&quot;ai&quot;</code>, conditional <code>&quot;em&quot;</code>, or the earlier <code>&quot;conditional-fa&quot;</code> EM selector.</li>
 <li><code>update$recovery</code>: <code>&quot;em&quot;</code> or <code>&quot;pxem&quot;</code>.</li>
 <li><code>proposal$extrapolation</code>: <code>&quot;none&quot;</code> or <code>&quot;aitken&quot;</code>.</li>
@@ -312,6 +596,42 @@ memory checks.</li>
 <p>The complete field reference and mapping from old names are in
 <code>?mmes_control</code>.</p>
 <h1 id="decision-graph-and-constraints">Decision graph and constraints</h1>
+<h2 id="coefficient-space-augmented-working-variate-ai">Coefficient-space augmented working-variate AI</h2>
+<pre><code class="language-r">control &lt;- mmes_control(
+  solve = list(method = &quot;cholmod&quot;),
+  curvature = list(assembly = &quot;augmented-working&quot;),
+  diagnostics = list(profile = &quot;force&quot;)
+)
+fit &lt;- mmes(y ~ environment, random = ~ id, data = dat, control = control)
+fit$engineDiagnostics$aiAssembly
+fit$executionPlan$admission$aiAssembly
+</code></pre>
+<p>Both AI assemblies process directions together through the existing joint
+coefficient solver. The augmented route uses a prior-shifted border and its
+Schur complement, not a second factorization of enlarged equations. Random
+working directions remain in coefficient space: no observation-by-random-
+parameter matrix or observation covariance is formed. Structured residual
+derivatives retain their existing diagonal, block, grid or sparse operators.
+Compression retains within-group residual variation.</p>
+<p>The option changes assembly, not the likelihood, score, optimizer or
+coefficient/inverse output coordinates. It supports deterministic Gaussian
+Henderson REML/ML, including admitted specialized coefficient solve paths,
+weights, positive-specific FA, tied/reduced directions, EM/PXEM recovery,
+hybrid exact refreshes and common-scale profiling. Existing restrictions on
+combinations of those methods continue to apply. PCG, PQL/Laplace, conditional
+FA, factor-score augmentation and zero-specific latent reduced rank are
+explicitly rejected. The option is preserved in stored controls and refits.
+Existing residual-engine limitations remain: weighted incomplete serial blocks
+can fail selected-inverse demand closure with either AI assembly. Choosing
+augmented assembly does not bypass that trace preparation.</p>
+<p>Workspace admission uses <code>execution$denseMemoryMB</code>. Multi-column tiles, where
+required, preserve every off-diagonal AI block. No approximate diagonal AI or
+silent sensitivity substitution is used. Numerical products are rebuilt for
+each coefficient/covariance evaluation; structural maps and scratch allocations
+are reused where valid. Neither formulation is universally faster or more
+stable. Use matched backends, starts, tolerances and output settings when
+comparing them; the benchmark runner reports separate frozen-parameter AI
+parity as well as complete-fit timings.</p>
 <h2 id="rank-deficient-fixed-effects">Rank-deficient fixed effects</h2>
 <p>By default, <code>mmes()</code> stops with diagnostics when the fixed design contains
 zero columns or linear dependencies. For Gaussian identity-link fits, both
@@ -596,14 +916,14 @@ switches. Several paths dispatch early, and later choices remain gated by the
 model, task, solver, and output request.</p>
 <pre><code class="language-text">Model formulas, covariance descriptors, data and weights
 |
-+-- task$mode = &quot;solve&quot;
++-- method$task = &quot;solve&quot;
 |   +-- Known covariance parameters; no covariance estimation
 |   +-- Gaussian identity and restricted solve/output requests
 |
-+-- task$mode = &quot;fit&quot;
++-- method$task = &quot;fit&quot;
     |
     +-- Non-Gaussian family
-    |   +-- Outer PQL uses task$pql
+    |   +-- Outer PQL uses working; method defaults preserve REML working fits
     |   +-- Inner fits remain subject to Gaussian-path restrictions
     |
     +-- Gaussian identity / inner Gaussian fit
@@ -663,9 +983,28 @@ solving, PCG, user covariance constraints, rotation, compression, positive
 EM blending, and latent reduced rank.</li>
 <li><code>representation$sparseFactors</code> applies only to eligible supported structured
 factors, including selected AR, ANTE, SAR, and CAR structures. It does not
-introduce new covariance models. <code>representation$matrixFree</code> avoids eligible
+introduce new covariance models. On complete grid residual blocks it also
+keeps banded AR/ANTE precisions sparse in the coefficient matrix.</li>
+<li><code>representation$gridAugment</code> completes grid residual blocks such as
+<code>dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial)</code> by adding missing
+cells as pseudo-observations with dummy fixed effects (exact for REML). It
+requires a Gaussian identity REML Henderson fit with the <code>ldlt</code> or <code>cholmod</code>
+solver and no weights, rotation, factor scores, saddle-point equations or
+known-covariance solving; <code>&quot;force&quot;</code> reports why a model is ineligible.
+<code>representation$matrixFree</code> avoids eligible
 tensor-prior assembly for PCG; it does not make every model operation
 matrix-free.</li>
+<li>Native Laplace <code>likelihood</code> execution controls are distinct from Gaussian
+solver controls: <code>mode$warmStart=&quot;auto&quot;</code> and
+<code>optimizer$gradient=&quot;auto&quot;</code> are defaults (auto retains native analytic scores);
+<code>mode$warmStart=&quot;off&quot;</code> restores zero starts and
+<code>optimizer$gradient=&quot;central&quot;</code> selects reference central differences.
+<code>likelihood$trace=&quot;panels&quot;</code> and <code>likelihood$blocks=&quot;off&quot;</code> remain defaults;
+exact <code>trace=&quot;selected&quot;</code> and <code>blocks=&quot;on&quot;</code> are opt-in random-backend paths.
+Failed warm modes retry zero. ZIP auto does not reuse modes; explicit on
+cold-verifies the historical root. Missing inverse-subset entries use exact
+solve panels. Work/choices persist through refits and saved models, and all
+public SE/PEV remain post-fit. Non-default settings are rejected for PQL.</li>
 <li><code>solve$blockSchur</code>, <code>blockBanded</code>, <code>factorSchurMultiFactor</code>, and <code>dFirstML</code>
 request specialized elimination only for eligible coefficient graphs,
 likelihoods, backends, and workspaces. Forcing a request does not bypass
@@ -679,11 +1018,14 @@ design, and scale-preserving constraints. Both exclude several accelerated,
 PCG, PQL, and special-representation paths.</li>
 <li><code>output$covariance=&quot;none&quot;</code> is restricted to supported Gaussian Henderson
 fits; it does not disable curvature needed by optimization. Setting
-<code>output$coefficientMatrix=FALSE</code> requires the eligible saddle-point path and
-<code>output$inverse=0</code>. These output requests do not substitute for one another.
+For Henderson, <code>output$coefficientMatrix=FALSE</code> requires the eligible saddle-point
+path and <code>output$inverse=0</code>. For direct fits, <code>coefficientMatrix=TRUE</code>
+retains sparse prepared inputs for post-fit covariance, not Henderson equations;
+<code>FALSE</code> omits those inputs and disables post-fit uncertainty methods.
+These output requests do not substitute for one another.
 <code>output$selectedInverse</code> matters only for eligible Henderson selected-inverse
 output (<code>output$inverse=1</code>); <code>output$panelSize</code> controls full-inverse panels
-(<code>output$inverse=2</code>).</li>
+(<code>output$inverse=2</code>), and diagonal <code>postPEV()</code> panels for direct fits.</li>
 <li>GPU requests require a CUDA-enabled Henderson build and usable CUDA runtime
 and device. Direct inversion and the known-covariance solve path remain CPU
 paths.</li>
@@ -697,18 +1039,16 @@ or structural restrictions.</li>
 </ul>
 <p>For the descriptive capability inventory and conceptual decision graph, inspect
 the internal catalog:</p>
-<pre><code class="language-r">capabilities &lt;- sommer:::.mmes_capabilities()
-capabilities$modules
+<pre><code class="language-r">capabilities &lt;- sommer:::.mmes_public_catalog()
 capabilities$controls
-capabilities$decisions
-capabilities$edges
 </code></pre>
 <p>This inventory does not inspect a fitted model, resolve eligibility, or predict
 the selected execution path. It complements, but does not replace, control
 validation and fit-time diagnostics.</p>
 <h1 id="migration-from-removed-numerical-formals">Migration from removed numerical formals</h1>
-<p>Move every numerical choice into <code>control</code>; do not pass old formals to
-<code>mmes()</code>. Use one control object rather than conflicting duplicated values.</p>
+<p>Move numerical policy into <code>control</code>, statistical choices into <code>method</code>, and
+model starts/family nuisance choices into their <code>mmes()</code> arguments. Removed
+<code>task</code> control paths and <code>nonlinear=</code> are not compatibility aliases.</p>
 <table>
 <thead>
 <tr>
@@ -742,16 +1082,36 @@ validation and fit-time diagnostics.</p>
 <td align="left"><code>execution$inverseTol</code></td>
 </tr>
 <tr>
-<td align="left"><code>REML=TRUE/FALSE</code></td>
-<td align="left"><code>task$objective=&quot;reml&quot;/&quot;ml&quot;</code></td>
+<td align="left"><code>REML=TRUE/FALSE</code>, <code>task$objective</code></td>
+<td align="left"><code>method=mmes_method(objective=&quot;reml&quot;/&quot;ml&quot;)</code></td>
 </tr>
 <tr>
-<td align="left"><code>solveOnly=TRUE/FALSE</code></td>
-<td align="left"><code>task$mode=&quot;solve&quot;/&quot;fit&quot;</code></td>
+<td align="left"><code>solveOnly=TRUE/FALSE</code>, <code>task$mode</code></td>
+<td align="left"><code>method=mmes_method(task=&quot;solve&quot;/&quot;fit&quot;)</code></td>
 </tr>
 <tr>
-<td align="left"><code>pqlControl</code></td>
-<td align="left"><code>task$pql</code></td>
+<td align="left"><code>pqlControl</code>, <code>task$pql</code></td>
+<td align="left"><code>control=mmes_control(working=list(...))</code></td>
+</tr>
+<tr>
+<td align="left"><code>task$glmm$method=&quot;laplace&quot;</code></td>
+<td align="left"><code>method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;)</code></td>
+</tr>
+<tr>
+<td align="left"><code>task$glmm$familyParameters</code></td>
+<td align="left"><code>mmes(familyParameters=list(...))</code></td>
+</tr>
+<tr>
+<td align="left"><code>task$nonlinear$start</code></td>
+<td align="left"><code>mmes(start=list(parameters=...))</code></td>
+</tr>
+<tr>
+<td align="left"><code>nonlinear=curve</code></td>
+<td align="left"><code>curves=list(curve=curve)</code> and formula <code>y~0+curve_term(&quot;curve&quot;)</code></td>
+</tr>
+<tr>
+<td align="left"><code>task$nonlinear$mode/population/inference</code></td>
+<td align="left"><code>control</code> modules <code>mode</code>, <code>population</code>, <code>inference</code></td>
 </tr>
 <tr>
 <td align="left"><code>computeCi</code></td>
@@ -759,7 +1119,7 @@ validation and fit-time diagnostics.</p>
 </tr>
 <tr>
 <td align="left"><code>getPEV</code></td>
-<td align="left">No separate replacement; <code>output$inverse</code> controls fit-time PEVs. Use <code>postPEV()</code> to compute PEVs after fitting.</td>
+<td align="left">No separate replacement; Gaussian fits use <code>output$inverse</code> for fit-time PEVs. Native Laplace requires <code>output$inverse=0</code> and uses <code>postPEV()</code> after fitting.</td>
 </tr>
 <tr>
 <td align="left"><code>returnParam</code></td>
@@ -899,12 +1259,12 @@ validation and fit-time diagnostics.</p>
 now have one canonical owner:</p>
 <pre><code class="language-r">control &lt;- mmes_control(
   formulation = &quot;henderson&quot;,
-  task = list(objective = &quot;reml&quot;),
   solve = list(method = &quot;pcg&quot;, tol = 1e-8, maxIters = 0L),
   score = list(traceProbes = 16L),
   convergence = list(accuracy = &quot;adaptive&quot;, maxIters = 40L),
   output = list(inverse = 0L, covariance = &quot;full&quot;)
 )
+method &lt;- mmes_method(objective = &quot;reml&quot;)
 </code></pre>
 <p>The statistical model is unchanged by choosing a numerical representation or
 solver only when that method is mathematically equivalent and eligible. Do not

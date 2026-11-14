@@ -6,7 +6,7 @@
 #include <vector>
 
 // [[Rcpp::export]]
-Rcpp::List fixed_design_basis_cpp(const Eigen::MappedSparseMatrix<double> & fixedDesign){
+Rcpp::List fixed_design_basis_cpp(const Eigen::Map<Eigen::SparseMatrix<double>> & fixedDesign){
   typedef Eigen::SparseMatrix<double> SparseDesign;
   typedef Eigen::Triplet<double> DesignEntry;
   const int observationTotal = fixedDesign.rows();
@@ -19,7 +19,7 @@ Rcpp::List fixed_design_basis_cpp(const Eigen::MappedSparseMatrix<double> & fixe
   scaledEntries.reserve(fixedDesign.nonZeros());
   for(int columnIndex = 0; columnIndex < columnTotal; ++columnIndex){
     double columnNorm = 0.0;
-    for(Eigen::MappedSparseMatrix<double>::InnerIterator entry(fixedDesign, columnIndex); entry; ++entry){
+    for(Eigen::Map<Eigen::SparseMatrix<double>>::InnerIterator entry(fixedDesign, columnIndex); entry; ++entry){
       if(!std::isfinite(entry.value())){
         Rcpp::stop("The fixed-effect design contains non-finite values.");
       }
@@ -32,7 +32,7 @@ Rcpp::List fixed_design_basis_cpp(const Eigen::MappedSparseMatrix<double> & fixe
     }
     const int scaledColumn = nonzeroColumns.size();
     nonzeroColumns.push_back(columnIndex);
-    for(Eigen::MappedSparseMatrix<double>::InnerIterator entry(fixedDesign, columnIndex); entry; ++entry){
+    for(Eigen::Map<Eigen::SparseMatrix<double>>::InnerIterator entry(fixedDesign, columnIndex); entry; ++entry){
       if(entry.value() != 0.0){
         scaledEntries.emplace_back(entry.row(), scaledColumn, entry.value() / columnNorm);
       }
@@ -74,8 +74,17 @@ Rcpp::List fixed_design_basis_cpp(const Eigen::MappedSparseMatrix<double> & fixe
     relationEntries.emplace_back(basisIndex, retainedColumns[basisIndex], 1.0);
   }
   // X_original = X_retained * relation, without a dense rank-by-column workspace.
-  const SparseDesign triangularFactor = basisFactor.matrixR().topLeftCorner(basisRank, basisRank);
   const SparseDesign fullFactor = basisFactor.matrixR();
+  // SparseQR may leave R's inner indices unsorted; block assignment assumes sorted indices.
+  std::vector<DesignEntry> triangularEntries;
+  for(int columnIndex=0;columnIndex<basisRank;++columnIndex){
+    for(SparseDesign::InnerIterator entry(fullFactor,columnIndex);entry;++entry){
+      if(entry.row()<basisRank)
+        triangularEntries.emplace_back(entry.row(),columnIndex,entry.value());
+    }
+  }
+  SparseDesign triangularFactor(basisRank,basisRank);
+  triangularFactor.setFromTriplets(triangularEntries.begin(),triangularEntries.end());
   for(int pivotIndex = basisRank; pivotIndex < static_cast<int>(nonzeroColumns.size()); ++pivotIndex){
     if(pivotIndex % 32 == 0) Rcpp::checkUserInterrupt();
     const int originalColumn = nonzeroColumns[basisPermutation[pivotIndex]];

@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Using covariance structures with sommer</h1></div>
 <div class="author"><h2>Giovanny Covarrubias-Pazaran</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <p>The <code>sommer</code> package fits mixed models with structured covariance models for random effects and residuals. In <code>mmes()</code>, covariance structures are supplied through <code>vsm()</code>. This vignette explains the relation between <code>vsm()</code>, the covariance constructors, and the internal CovarianceFactor descriptor used by the Henderson mixed-model solver.</p>
@@ -352,14 +352,164 @@ fit_car &lt;- fit_environment_shape(environment_shapes$car)
 <li><code>sar()</code> and <code>car()</code> use a named spatial weights matrix. SAR accepts a general square weights matrix; CAR requires a symmetric, non-negative, zero-diagonal adjacency matrix with no isolated levels.</li>
 </ul>
 <p>The choice should be driven by the scientific design: use ordered structures only when the level order is meaningful, spatial structures only with defensible coordinates or adjacency, and flexible structures such as <code>usm()</code> or <code>corgm()</code> only when the data support their larger number of parameters.</p>
-<h3 id="2-combining-two-simple-effects-with-covm">2) Combining two simple effects with <code>covm()</code></h3>
+<h3 id="2-matrix-representation-and-number-of-parameters">2) Matrix representation and number of parameters</h3>
+<p>Every structure below is a \(q \times q\) covariance shape \(K\) among the \(q\) levels of the factor (for example, environments). The term covariance is \(\Sigma = \sigma^2 K\), so each <code>vsm()</code> term estimates <strong>one</strong> additional overall scale \(\sigma^2\). The shape \(K\) is scaled so that its reference entry is fixed (\(K_{11}=1\), or the first specific variance, or the first innovation variance, depending on the structure). This removes the redundancy between \(\sigma^2\) and \(K\), so <em>the covariance factor parameters plus \(\sigma^2\) equal the number of free parameters of the usual textbook covariance</em>. For instance, <code>usm()</code> has \(q(q+1)/2 - 1\) factor parameters plus \(\sigma^2\), which equals \(q(q+1)/2\) in total.</p>
+<p>The matrices are written for \(q=3\) with \(\sigma^2\) omitted. The counts apply to a general \(q\) and are the defaults; entries fixed through <code>fixed=</code> are not estimated.</p>
+<p><strong>Identity, <code>ism()</code></strong> (no factor parameters; 1 parameter in total, \(\sigma^2\))</p>
+<p>$$
+K=\begin{pmatrix}1&amp;0&amp;0\0&amp;1&amp;0\0&amp;0&amp;1\end{pmatrix}
+$$</p>
+<p><strong>Diagonal, <code>dsm()</code></strong> (\(q-1\) variance ratios; \(q\) in total). <code>atm()</code> is the same for the \(q_s\) selected levels (\(q_s-1\) ratios).</p>
+<p>$$
+K=\begin{pmatrix}1&amp;0&amp;0\0&amp;r_2&amp;0\0&amp;0&amp;r_3\end{pmatrix}
+$$</p>
+<p><strong>Compound symmetry, <code>csm()</code></strong> (1 correlation \(\rho\); 2 in total)</p>
+<p>$$
+K=\begin{pmatrix}1&amp;\rho&amp;\rho\\rho&amp;1&amp;\rho\\rho&amp;\rho&amp;1\end{pmatrix}
+$$</p>
+<p><strong>Heterogeneous compound symmetry, <code>csm(variance=&quot;heterogeneous&quot;)</code></strong> (\(1+(q-1)=q\) parameters; \(q+1\) in total). Entries are \(K_{ij}=\sqrt{r_ir_j}\,\rho\) for \(i\neq j\), and \(K_{ii}=r_i\) with \(r_1=1\):</p>
+<p>$$
+K=D,C(\rho),D=\begin{pmatrix}1&amp;\rho\sqrt{r_2}&amp;\rho\sqrt{r_3}\\rho\sqrt{r_2}&amp;r_2&amp;\rho\sqrt{r_2r_3}\\rho\sqrt{r_3}&amp;\rho\sqrt{r_2r_3}&amp;r_3\end{pmatrix}
+$$</p>
+<p><strong>Autoregressive, <code>ar1m()</code>, <code>ar2m()</code>, <code>ar3m()</code></strong> (order \(p\) partial autocorrelations: 1, 2 or 3 parameters; \(p+1\) in total; heterogeneous variance adds \(q-1\) ratios). For AR(1):</p>
+<p>$$
+K=\begin{pmatrix}1&amp;\rho&amp;\rho^2\\rho&amp;1&amp;\rho\\rho^2&amp;\rho&amp;1\end{pmatrix}
+$$</p>
+<p>For AR(\(p\)) the correlations \(\rho_h\) at lag \(h\) follow the Yule-Walker recursion from the partial autocorrelations, and \(K_{ij}=\rho_{|i-j|}\).</p>
+<p><strong>Moving average, <code>mam(order=m)</code></strong> (\(m\) parameters; \(m+1\) in total). Correlation is zero beyond lag \(m\). For MA(1):</p>
+<p>$$
+K=\begin{pmatrix}1&amp;\rho_1&amp;0\\rho_1&amp;1&amp;\rho_1\0&amp;\rho_1&amp;1\end{pmatrix}
+$$</p>
+<p><strong>Toeplitz, <code>toeplitzm()</code></strong> (\(q-1\) lag correlations, parameterized through partial autocorrelations; \(q\) in total)</p>
+<p>$$
+K=\begin{pmatrix}1&amp;\rho_1&amp;\rho_2\\rho_1&amp;1&amp;\rho_1\\rho_2&amp;\rho_1&amp;1\end{pmatrix}
+$$</p>
+<p><strong>Unstructured, <code>usm()</code></strong> (\(q(q+1)/2-1\) parameters; \(q(q+1)/2\) in total, with \(K_{11}=1\))</p>
+<p>$$
+K=\begin{pmatrix}1&amp;k_{12}&amp;k_{13}\k_{12}&amp;k_{22}&amp;k_{23}\k_{13}&amp;k_{23}&amp;k_{33}\end{pmatrix}
+$$</p>
+<p><strong>General correlation, <code>corgm()</code></strong> (\(q(q-1)/2\) correlations; \(q(q-1)/2+1\) in total; <code>variance=&quot;heterogeneous&quot;</code> adds \(q-1\) ratios)</p>
+<p>$$
+K=\begin{pmatrix}1&amp;\rho_{12}&amp;\rho_{13}\\rho_{12}&amp;1&amp;\rho_{23}\\rho_{13}&amp;\rho_{23}&amp;1\end{pmatrix}
+$$</p>
+<p><strong>Factor analytic, <code>fam(k=k)</code></strong></p>
+<p>$$
+K=\frac{\Lambda\Lambda^\top+\Psi}{(\Lambda\Lambda^\top+\Psi)_{11}},
+\qquad \Lambda\in\mathbb{R}^{q\times k},\quad \Psi=\mathrm{diag}(\psi_1,\ldots,\psi_q)
+$$</p>
+<p>The leading \(k\times k\) block of \(\Lambda\) is lower triangular for rotational identification, and the first specific variance is the reference. The default heterogeneous mode estimates \(kq-k(k-1)/2\) loadings plus \(q-1\) specific-variance ratios; with \(\sigma^2\) this is \(kq-k(k-1)/2+q\) in total. With <code>variance=&quot;homogeneous&quot;</code> only the \(kq-k(k-1)/2\) loadings are estimated (\(\Psi=\psi I\)).</p>
+<p><strong>Reduced rank, <code>rrm(k=k)</code></strong> (\(K=\Lambda\Lambda^\top\), with \(\Lambda_{11}=1\), so \(kq-k(k-1)/2-1\) parameters; \(kq-k(k-1)/2\) in total). It is singular for \(k&lt;q\) because \(\Psi=0\).</p>
+<p><strong>Antedependence, <code>antem(order=p)</code></strong> (\(K=T^{-1}DT^{-\top}\) with \(T\) unit lower triangular holding the regression coefficients in the first \(p\) subdiagonals and \(D=\mathrm{diag}(1,d_2,\ldots,d_q)\)). For \(q=3\), \(p=1\):</p>
+<p>$$
+T=\begin{pmatrix}1&amp;0&amp;0\-\beta_{21}&amp;1&amp;0\0&amp;-\beta_{32}&amp;1\end{pmatrix}
+$$</p>
+<p>It estimates \(\sum_{i=2}^{q}\min(i-1,p)\) coefficients plus \(q-1\) innovation ratios (for \(q=3\), \(p=1\): \(2+2=4\) parameters; 5 in total).</p>
+<p><strong>Spatial and user-defined structures.</strong> <code>maternm()</code> has range and smoothness (\(K_{ij}=\frac{2^{1-\nu}}{\Gamma(\nu)}(d_{ij}/\text{range})^\nu \mathcal{K}_\nu(d_{ij}/\text{range})\); up to 2 parameters, 3 in total); <code>sar()</code> and <code>car()</code> have one spatial parameter \(\rho\) that controls the strength of dependence through the weights matrix \(W\) (2 in total); <code>ownm(K=)</code> with a known matrix has no factor parameters (1 in total, \(\sigma^2\)), whereas a user function adds <code>length(par)</code> parameters.</p>
+<table>
+<thead>
+<tr>
+<th>Structure</th>
+<th>Factor parameters</th>
+<th>Total with \(\sigma^2\) (\(q=3\))</th>
+<th>Total (\(q=5\))</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ism()</code></td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>dsm()</code></td>
+<td>\(q-1\)</td>
+<td>3</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>csm()</code></td>
+<td>1</td>
+<td>2</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>csm()</code> heterogeneous</td>
+<td>\(q\)</td>
+<td>4</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>ar1m()</code></td>
+<td>1</td>
+<td>2</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>ar1m()</code> heterogeneous</td>
+<td>\(q\)</td>
+<td>4</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>ar2m()</code></td>
+<td>2</td>
+<td>3</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>mam(order=1)</code></td>
+<td>1</td>
+<td>2</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>toeplitzm()</code></td>
+<td>\(q-1\)</td>
+<td>3</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>corgm()</code></td>
+<td>\(q(q-1)/2\)</td>
+<td>4</td>
+<td>11</td>
+</tr>
+<tr>
+<td><code>fam(k=1)</code></td>
+<td>\(2q-1\)</td>
+<td>6</td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>rrm(k=1)</code></td>
+<td>\(q-1\)</td>
+<td>3</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>antem(order=1)</code></td>
+<td>\(2(q-1)\)</td>
+<td>5</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>usm()</code></td>
+<td>\(q(q+1)/2-1\)</td>
+<td>6</td>
+<td>15</td>
+</tr>
+</tbody>
+</table>
+<p>Use the table to judge whether the data can support a structure: the number of free parameters should be small relative to the number of observations per environment pair. Because \(\sigma^2\) is shared, models differing only in these structures can be compared with <code>logLik</code> and information criteria, and with likelihood-ratio tests when they are nested (for example <code>csm</code> within heterogeneous <code>csm</code>, and heterogeneous <code>csm</code> and <code>fam</code> within <code>usm</code>).</p>
+<h3 id="3-combining-two-simple-effects-with-covm">3) Combining two simple effects with <code>covm()</code></h3>
 <p><code>covm()</code> is not a covariance-shaping factor. It combines two simple <code>vsm()</code> random-effect structures that use the same main-effect levels and the same relationship precision matrix. The combined effect has a normalized \(2 \times 2\) unstructured covariance between the two effects and one product-level scale.</p>
 <pre><code class="language-r">effect_1 &lt;- vsm(ism(DT$Name))
 effect_2 &lt;- vsm(ism(DT$Name))
 joint_effect &lt;- covm(effect_1, effect_2, labels=c(&quot;effect_1&quot;, &quot;effect_2&quot;))
 </code></pre>
 <p>Use <code>covm()</code> when two effects must be correlated. For crossed covariance factors such as environments by genotypes, use multiple factors directly inside <code>vsm()</code> instead.</p>
-<h3 id="3-covariance-across-several-terms-with-strm">3) Covariance across several terms with <code>strm()</code></h3>
+<h3 id="4-covariance-across-several-terms-with-strm">4) Covariance across several terms with <code>strm()</code></h3>
 <p><code>strm()</code> generalizes <code>covm()</code> to any number of random terms and any covariance constructor over the terms (ASReml <code>str()</code>). All terms must share the coefficient levels, the relationship matrix, and the same inner covariance factors; their variance is \(\sigma^2 K_{terms}\otimes K_{inner}\otimes A\). A direct-maternal-permanent environment animal model is:</p>
 <pre><code class="language-r">fit &lt;- mmes(y ~ 1,
             random = ~ strm(dir = vsm(ism(id)), mat = vsm(ism(dam)),
@@ -368,7 +518,7 @@ joint_effect &lt;- covm(effect_1, effect_2, labels=c(&quot;effect_1&quot;, &quot
 covparams_mmes(fit, 1)  # variances and covariances among dir, mat and pe
 </code></pre>
 <p><code>cov</code> can be any constructor applied to the term index, e.g. <code>cov = dsm</code> (independent terms), <code>cov = corgm</code>, or <code>cov = function(x) fam(x, k = 1)</code>. Inner factors are shared, e.g. <code>strm(vsm(dsm(env), ism(id)), vsm(dsm(env), ism(dam)), Gu = Ainv)</code>.</p>
-<h3 id="4-equality-and-scaling-constraints-with-vcc">4) Equality and scaling constraints with <code>vcc</code></h3>
+<h3 id="5-equality-and-scaling-constraints-with-vcc">5) Equality and scaling constraints with <code>vcc</code></h3>
 <p>Covariance parameters can be constrained to be equal or to keep fixed ratios (ASReml <code>vcc</code>). Parameters are identified in the <code>vcParams</code> table:</p>
 <pre><code class="language-r">p &lt;- mmes(Y ~ V * N,
   random = ~ B + B:MP,

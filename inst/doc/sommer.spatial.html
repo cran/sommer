@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Spatial modeling using the sommer package</h1></div>
 <div class="author"><h2>Giovanny Covarrubias-Pazaran</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <p>Field experiments are never perfectly uniform. Soil depth, water, previous crops, or a slope can make neighbouring plots more alike than distant ones, whatever genotypes are planted in them. If the statistical model ignores this, the spatial “noise” leaks into the genotype effects: good genotypes that landed in a poor corner look worse than they are, and vice versa. Spatial models describe this neighbourhood similarity explicitly, so that genotype effects are estimated more accurately.</p>
@@ -442,10 +442,46 @@ summary(mix)$varcomp
 ## 8   vsm(ism(units))    sigma2 363.76510    72.48389 5.018564665
 </code></pre>
 <p>The five spline variances together describe the surface; when several of them shrink to zero, the simpler single-kernel <code>spl2Dc()</code> model of M2 is usually adequate.</p>
+<h4 id="henderson-score-assembly-for-dense-spline-bases">Henderson score assembly for dense spline bases</h4>
+<p>Rotating spline penalties into independent random effects can make the design
+matrices dense, even when the original B-splines are local. In Henderson fits,
+building diagonal residual score cross-products by expanding every pair of
+nonzeros in every observation row can then cost more than factorization.
+<code>score = list(denseCrossproduct = &quot;auto&quot;)</code> recognizes expensive dense-row
+cases and uses an exact weighted sparse Gram product instead. It changes
+neither the model nor the coefficient solver, selected-inverse traces or AI
+optimizer. Existing elimination policies are unchanged.</p>
+<p>For Henderson fitting, <code>solve = list(method = &quot;cholmod&quot;)</code> selects the supernodal
+coefficient solver. Use <code>diagnostics = list(profile = &quot;force&quot;)</code> to identify
+whether factorization or score construction dominates. Diagonal residual score
+cross-products are accumulated by sparse matrix multiplication, without
+expanding every pair of nonzeros in every design row into duplicate triplets
+when the dense-design path is selected. <code>&quot;off&quot;</code> restores the original path;
+<code>&quot;force&quot;</code> bypasses cost gates for eligible diagonal residual scores. Auto
+requires at least 64 nonzeros in an active row, a million row-product
+contributions, eight times the squared coefficient dimension, and sufficient
+workspace. Small/sparse incidence models, non-diagonal effective residual
+precision, PCG, PQL and other equation representations retain their existing
+paths. A forced request cannot bypass structural or memory checks.</p>
+<pre><code class="language-r">control &lt;- mmes_control(
+  formulation = &quot;henderson&quot;,
+  solve = list(method = &quot;cholmod&quot;),
+  score = list(denseCrossproduct = &quot;auto&quot;),
+  diagnostics = list(profile = &quot;force&quot;))
+# Inspect fit$engineDiagnostics$denseScoreCrossproducts and the MME banner.
+# Set denseCrossproduct = &quot;off&quot; to benchmark the unchanged legacy route.
+</code></pre>
+<p>When comparing with SpATS, also match the unpenalized spatial terms, genotype
+treatment, basis nesting and convergence criteria. For a second-order penalty,
+the spline null space includes linear column and row trends and their bilinear
+interaction; <code>spl2Dmats()</code> returns these as <code>TP.col</code>, <code>TP.row</code> and <code>TP.CxR</code> in
+<code>M$data</code>, but they are not added automatically to a formula such as <code>Y ~ V</code>.
+Absolute likelihoods may use different constants or response scaling, so
+compare fitted values and variance estimates before comparing reported criteria.</p>
 <h2 id="4-several-trials-at-once">4. Several trials at once</h2>
 <p>Breeding programmes rarely analyse one field. When trials are analysed together, we want to share information about genotypes across trials, while each field keeps its own spatial pattern. The key modelling question is: <strong>which spatial parameters are shared between trials, and which are trial-specific?</strong></p>
 <h3 id="4-1-three-simulated-trials">4.1 Three simulated trials</h3>
-<p>We simulate three trials of different sizes, testing the same 80 genotypes, each with its own residual variance and its own range and row correlations:</p>
+<p>We simulate three trials of different sizes, testing the same 80 genotypes, each with its own residual variance and its own range and row correlations. To keep this vignette quick, active fits below use one REML iteration. Treat estimates and likelihoods as illustrations, not converged results; allow convergence before drawing conclusions:</p>
 <table>
 <thead>
 <tr>
@@ -515,7 +551,8 @@ $$</p>
   random=~geno,
   rcov=~vsm(dsm(trial), ar1m(range), ar1m(row), ism(units)),
   data=MET,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mShared)[, c(&quot;factor&quot;, &quot;parameter&quot;, &quot;estimate&quot;)], digits=3)
 </code></pre>
 <table>
@@ -530,32 +567,32 @@ knitr::kable(covparams_mmes(mShared)[, c(&quot;factor&quot;, &quot;parameter&quo
 <tr>
 <td align="left">sigma2</td>
 <td align="left">sigma2</td>
-<td align="right">7.416</td>
+<td align="right">7.961</td>
 </tr>
 <tr>
 <td align="left">dsm(trial)</td>
 <td align="left">variance[T1]</td>
-<td align="right">6.819</td>
+<td align="right">7.693</td>
 </tr>
 <tr>
 <td align="left">dsm(trial)</td>
 <td align="left">variance[T2]</td>
-<td align="right">20.797</td>
+<td align="right">13.038</td>
 </tr>
 <tr>
 <td align="left">dsm(trial)</td>
 <td align="left">variance[T3]</td>
-<td align="right">4.435</td>
+<td align="right">5.666</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">rho</td>
-<td align="right">0.589</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">rho</td>
-<td align="right">0.480</td>
+<td align="right">0.300</td>
 </tr>
 </tbody>
 </table>
@@ -571,7 +608,8 @@ $$</p>
   random=~geno,
   rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial),
   data=MET,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mDsum)[, c(&quot;factor&quot;, &quot;section&quot;, &quot;parameter&quot;, &quot;estimate&quot;)],
              digits=3)
 </code></pre>
@@ -589,74 +627,74 @@ knitr::kable(covparams_mmes(mDsum)[, c(&quot;factor&quot;, &quot;section&quot;, 
 <td align="left">sigma2</td>
 <td align="left">NA</td>
 <td align="left">sigma2</td>
-<td align="right">7.432</td>
+<td align="right">7.961</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T1</td>
 <td align="left">variance</td>
-<td align="right">7.974</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T2</td>
 <td align="left">variance</td>
-<td align="right">16.734</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T3</td>
 <td align="left">variance</td>
-<td align="right">3.715</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">T1</td>
 <td align="left">rho</td>
-<td align="right">0.807</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">T2</td>
 <td align="left">rho</td>
-<td align="right">0.213</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">T3</td>
 <td align="left">rho</td>
-<td align="right">0.439</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">T1</td>
 <td align="left">rho</td>
-<td align="right">0.208</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">T2</td>
 <td align="left">rho</td>
-<td align="right">0.655</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">T3</td>
 <td align="left">rho</td>
-<td align="right">0.505</td>
+<td align="right">0.300</td>
 </tr>
 </tbody>
 </table>
-<p>The <code>section</code> column tells which trial each parameter belongs to, and the estimates now track the truth in every trial. The first row (<code>sigma2</code>) is the internal overall scale; the trial variances are the <code>variance</code> rows.</p>
+<p>The <code>section</code> column tells which trial each parameter belongs to. At convergence, estimates should track the truth in each trial. The first row (<code>sigma2</code>) is the internal overall scale; the trial variances are the <code>variance</code> rows.</p>
 <h3 id="4-4-which-model-should-i-use">4.4 Which model should I use?</h3>
-<p>The shared model is nested in the <code>dsumm()</code> model: it is the special case in which all trials have the same correlations. The two can therefore be compared with a likelihood-ratio test, with degrees of freedom equal to the number of extra parameters, here \(2 \times (3 - 1) = 4\) correlations. Both models have the same fixed and random effects, so their REML likelihoods are comparable.</p>
+<p>The shared model is nested in the <code>dsumm()</code> model: it is the special case in which all trials have the same correlations. Once both models converge, they can be compared with a likelihood-ratio test, with degrees of freedom equal to the number of extra parameters, here \(2 \times (3 - 1) = 4\) correlations. Both models have the same fixed and random effects, so their REML likelihoods are comparable.</p>
 <pre><code class="language-r">logLikShared &lt;- tail(as.numeric(mShared$llik), 1)
 logLikDsum &lt;- tail(as.numeric(mDsum$llik), 1)
 LR &lt;- 2 * (logLikDsum - logLikShared)
 c(LR = LR, df = 4, p.value = pchisq(LR, df=4, lower.tail=FALSE))
 </code></pre>
-<pre><code>##           LR           df      p.value 
-## 1.057576e+02 4.000000e+00 5.840487e-22
+<pre><code>##        LR        df   p.value 
+## -89.66733   4.00000   1.00000
 </code></pre>
 <p>As a rule of thumb:</p>
 <ul>
@@ -675,7 +713,8 @@ mLevels &lt;- mmes(yield ~ trial,
   rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)),
                             by=trial, levels=c(&quot;T1&quot;, &quot;T2&quot;)),
   data=MET2,
-  control = mmes_control(diagnostics = list(verbose = FALSE)))
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
 knitr::kable(covparams_mmes(mLevels)[, c(&quot;factor&quot;, &quot;section&quot;, &quot;parameter&quot;, &quot;estimate&quot;)],
              digits=3)
 </code></pre>
@@ -693,49 +732,49 @@ knitr::kable(covparams_mmes(mLevels)[, c(&quot;factor&quot;, &quot;section&quot;
 <td align="left">sigma2</td>
 <td align="left">NA</td>
 <td align="left">sigma2</td>
-<td align="right">7.446</td>
+<td align="right">7.961</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T1</td>
 <td align="left">variance</td>
-<td align="right">7.791</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T2</td>
 <td align="left">variance</td>
-<td align="right">16.975</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">trial</td>
 <td align="left">T3</td>
 <td align="left">variance</td>
-<td align="right">3.498</td>
+<td align="right">8.799</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">T1</td>
 <td align="left">rho</td>
-<td align="right">0.806</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(range)</td>
 <td align="left">T2</td>
 <td align="left">rho</td>
-<td align="right">0.226</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">T1</td>
 <td align="left">rho</td>
-<td align="right">0.242</td>
+<td align="right">0.300</td>
 </tr>
 <tr>
 <td align="left">ar1m(row)</td>
 <td align="left">T2</td>
 <td align="left">rho</td>
-<td align="right">0.654</td>
+<td align="right">0.300</td>
 </tr>
 </tbody>
 </table>
@@ -749,6 +788,152 @@ knitr::kable(covparams_mmes(mLevels)[, c(&quot;factor&quot;, &quot;section&quot;
 <pre><code class="language-r">random = ~ geno + vsm(dsm(trial), ar1m(range), ar1m(row), ism(site))
 </code></pre>
 <p>and trial-specific spline surfaces are obtained with <code>vsm(dsm(trial), ism(spl2Dc(row, range)$Z$`A:all`))</code>. Residual structures and random spatial effects can be combined freely, for example <code>dsumm()</code> residuals plus random row and column effects within trials (<code>vsm(dsm(trial), ism(rowf))</code>).</p>
+<h3 id="4-7-computational-efficiency-of-large-spatial-residuals">4.7 Computational efficiency of large spatial residuals</h3>
+<p>An AR1 x AR1 residual has a dense covariance matrix, but its <strong>inverse</strong> is sparse when the field is a complete grid: every plot is linked only to its eight neighbours. <code>mmes()</code> uses this in two ways.</p>
+<ul>
+<li><strong>Missing plots are filled in automatically.</strong> When a trial has missing plots (empty grid cells or <code>NA</code> responses), the residual precision of the observed plots is dense again. Like ASReml, <code>mmes()</code> then adds the missing cells as pseudo-observations, with one dummy fixed effect each. This completes the grid without changing the REML likelihood, the variance components, the BLUEs or the BLUPs. The dummy effects are removed from the returned object, so <code>b</code>, <code>u</code>, <code>fitted()</code>, <code>predict()</code>, AIC and BIC refer to the original data. A cell is only added if both its range and its row levels are observed in that trial.</li>
+<li><strong>The mixed model equations stay sparse.</strong> On complete grids the residual enters the coefficient matrix with the banded AR1 pattern, and that sparsity pattern does not change between iterations. The sparse Cholesky symbolic analysis is therefore done only once.</li>
+</ul>
+<p>Both are on by default (<code>representation = list(gridAugment = &quot;auto&quot;)</code>). They apply to REML fits of Gaussian models with the <code>ldlt</code> or <code>cholmod</code> solvers. The engine diagnostics show whether augmentation was used:</p>
+<pre><code class="language-r">str(mDsum$engineDiagnostics$gridAugmentation)
+</code></pre>
+<pre><code>## List of 4
+##  $ active  : logi TRUE
+##  $ cells   : int 43
+##  $ observed: int 817
+##  $ blocks  : int 3
+</code></pre>
+<pre><code class="language-r">mDsumOff &lt;- mmes(yield ~ trial,
+  random=~geno,
+  rcov=~dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial),
+  data=MET,
+  control = mmes_control(diagnostics = list(verbose = FALSE),
+                         representation = list(gridAugment = &quot;off&quot;),
+                         convergence = list(maxIters = 1L)))
+c(augmented = tail(as.numeric(mDsum$llik), 1), original = tail(as.numeric(mDsumOff$llik), 1))
+</code></pre>
+<pre><code>## augmented  original 
+## -119.1119 -119.1119
+</code></pre>
+<p>The savings grow with the size of the trials and the number of missing plots. Use <code>gridAugment = &quot;force&quot;</code> to get an error that explains why augmentation is not possible, instead of a silent fallback. The residual must include <code>ism(units)</code>, as in all examples above. <code>vsm(ar1m(range), ar1m(row))</code> without <code>ism(units)</code> is a different, row-blocked structure, and it is not treated as a field grid.</p>
+<p>These improvements also apply with <code>fam(locale, k)</code> or <code>rrm(locale, k)</code>
+random effects, not only rank one. For augmented grids, the <code>cholmod</code> solver
+prepares sparse selected-inverse entries before considering dense random
+inverse-block caches. This is particularly beneficial for FA models with a
+dense genomic relationship matrix. Memory limits and exact fallback solves
+still apply; this changes computation, not the likelihood or covariance
+model. The profiling counter
+<code>engineDiagnostics$profile$counters$patternInverseCacheBuilds</code> records this
+path when <code>diagnostics = list(profile = &quot;force&quot;)</code>. Increasing RR rank still
+adds latent coefficients and random-effect trace work, so higher ranks need
+not have the same runtime or speedup.</p>
+<h4 id="an-alternative-a-random-spatial-field-plus-an-independent-residual">An alternative: a random spatial field plus an independent residual</h4>
+<p>Another way to fit field trends is to move the AR1 x AR1 process from the residual to a <strong>random plot-level effect</strong>, and keep an independent residual (the “nugget”) for each trial:</p>
+<p>$$
+y = X\beta + Z_g g + \sum_t Z_t s_t + e,\qquad
+s_t \sim N\big(0,\ \sigma^2_{s,t},K(\rho_{\text{range},t}) \otimes K(\rho_{\text{row},t})\big),\qquad
+e \sim N(0, \textstyle\bigoplus_t \sigma^2_{e,t} I).
+$$</p>
+<p>With <code>atm()</code>, each trial gets its own spatial field, variance and correlations. A single-level factor <code>site</code> gives one field per trial.</p>
+<pre><code class="language-r">MET$site &lt;- factor(&quot;field&quot;)
+mField &lt;- mmes(yield ~ trial,
+  random=~geno +
+    vsm(atm(trial, &quot;T1&quot;), ar1m(range), ar1m(row), ism(site)) +
+    vsm(atm(trial, &quot;T2&quot;), ar1m(range), ar1m(row), ism(site)) +
+    vsm(atm(trial, &quot;T3&quot;), ar1m(range), ar1m(row), ism(site)),
+  rcov=~vsm(dsm(trial), ism(units)),
+  data=MET,
+  control = mmes_control(convergence = list(maxIters = 1L),
+                          diagnostics = list(verbose = FALSE)))
+knitr::kable(covparams_mmes(mField)[, c(&quot;factor&quot;, &quot;parameter&quot;, &quot;estimate&quot;)], digits=3)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th align="left">factor</th>
+<th align="left">parameter</th>
+<th align="right">estimate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">sigma2</td>
+<td align="left">sigma2</td>
+<td align="right">7.961</td>
+</tr>
+<tr>
+<td align="left">atm(trial, “T1”)</td>
+<td align="left">variance[T1]</td>
+<td align="right">2.933</td>
+</tr>
+<tr>
+<td align="left">ar1m(range)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">ar1m(row)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">atm(trial, “T2”)</td>
+<td align="left">variance[T2]</td>
+<td align="right">2.933</td>
+</tr>
+<tr>
+<td align="left">ar1m(range)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">ar1m(row)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">atm(trial, “T3”)</td>
+<td align="left">variance[T3]</td>
+<td align="right">2.933</td>
+</tr>
+<tr>
+<td align="left">ar1m(range)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">ar1m(row)</td>
+<td align="left">rho</td>
+<td align="right">0.300</td>
+</tr>
+<tr>
+<td align="left">dsm(trial)</td>
+<td align="left">variance[T1]</td>
+<td align="right">7.693</td>
+</tr>
+<tr>
+<td align="left">dsm(trial)</td>
+<td align="left">variance[T2]</td>
+<td align="right">13.038</td>
+</tr>
+<tr>
+<td align="left">dsm(trial)</td>
+<td align="left">variance[T3]</td>
+<td align="right">5.666</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-r">cor(mDsum$u[grep(&quot;^G&quot;, rownames(mDsum$u))], mField$u[grep(&quot;^G&quot;, rownames(mField$u))])
+</code></pre>
+<pre><code>## [1] 0.9936437
+</code></pre>
+<p>At convergence, spatial variances and correlations should be close to those of the <code>dsumm()</code> residual model. Residual variances should be near zero because these data were simulated without a nugget, and genotype BLUPs should be similar.</p>
+<p>When to use which formulation:</p>
+<ul>
+<li>The random-field model is a <strong>different model</strong>: it separates a smooth spatial field from independent plot noise. This is often a better description of real trials, which usually have some plot-to-plot noise (the residual plus spatial-effect model of Gilmour et al. 1997). Compare the two models by REML log-likelihood or AIC, since they have the same fixed effects.</li>
+<li>It adds one coefficient for <strong>every grid position</strong> (observed or not) of every trial, so the mixed model equations grow by the size of the field. The AR1 precisions are sparse, so this stays tractable. However, with large trials the <code>dsumm()</code> residual with automatic augmentation is usually considerably faster, because it adds only the missing cells.</li>
+<li>Missing plots need no special treatment in the random-field model: unobserved positions are simply predicted.</li>
+</ul>
 <h2 id="5-practical-advice">5. Practical advice</h2>
 <ul>
 <li><strong>Start simple and add structure.</strong> Fit the model without spatial terms, add row and column effects, then AR1 structures, and compare log-likelihoods or AIC for models with the same fixed effects.</li>
@@ -756,7 +941,7 @@ knitr::kable(covparams_mmes(mLevels)[, c(&quot;factor&quot;, &quot;section&quot;
 <li><strong>Watch for boundary estimates.</strong> A correlation estimated very close to 1 (e.g. 0.99) often means a smooth trend across the whole field. Adding a linear trend in that direction as a fixed effect, random row/column effects, or a spline usually gives a better-behaved model.</li>
 <li><strong>Use the design.</strong> Replicates and incomplete blocks are part of the design and are usually kept as fixed or random effects alongside the spatial terms.</li>
 <li><strong>Sort factor levels in field order</strong> before using <code>ar1m()</code>.</li>
-<li><strong>Computation.</strong> The spatial residual models above never form the dense plot-by-plot covariance matrix, so trials with thousands of plots run in seconds. The default Henderson formulation is recommended; <code>control$formulation = &quot;direct&quot;</code> uses observation-space inversion, but needs memory proportional to the square of the number of plots.</li>
+<li><strong>Computation.</strong> The spatial residual models above never form the dense plot-by-plot covariance matrix, so trials with thousands of plots run in seconds; missing plots are filled in automatically to keep the equations sparse (section 4.7). The default Henderson formulation is recommended; <code>control$formulation = &quot;direct&quot;</code> uses observation-space inversion, but needs memory proportional to the square of the number of plots.</li>
 </ul>
 <h3 id="translating-from-asreml-r">Translating from ASReml-R</h3>
 <table>

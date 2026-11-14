@@ -1,14 +1,14 @@
 Package: sommer
 Type: Package
 Title: Solving Mixed Model Equations in R
-Version: 4.5.12
-Date: 2026-09-30
+Version: 4.5.27
+Date: 2026-11-11
 Authors@R: c(
     person("Giovanny","Covarrubias-Pazaran", email="cova_ruber@live.com.mx", role=c("aut","cre"),
 	comment=c(ORCID="0000-0002-7194-3837"))
 	)
 Maintainer: Giovanny Covarrubias-Pazaran <cova_ruber@live.com.mx>
-Description: Structural multivariate-univariate linear mixed model solver for estimation of multiple random effects with unknown variance-covariance structures (e.g., unstructured, diagonal, autoregressive, factor analytic, reduced rank, among others) and known covariance among levels of random effects (e.g., pedigree and genomic relationship matrices) (Covarrubias-Pazaran, 2016 <doi:10.1371/journal.pone.0156744>; Maier et al., 2015 <doi:10.1016/j.ajhg.2014.12.006>; Jensen et al., 1997). REML estimates can be obtained using the Direct-Inversion Newton-Raphson and Direct-Inversion Average Information algorithms for the problems r x r (r being the number of records) or using the Henderson-based average information algorithm for the problem c x c (c being the number of coefficients to estimate).
+Description: Fits generalized linear and non linear mixed models with flexible covariance structures for multiple random effects. Supports structured random-effect and Gaussian residual covariances, including unstructured, autoregressive, spatial, factor-analytic and reduced-rank models. These structures can be combined using Kronecker products and user-defined covariance functions. Known relationships among random-effect levels, including pedigree and genomic relationship matrices, can be incorporated. Gaussian models are fitted by maximum likelihood or restricted maximum likelihood using complementary coefficient-space Henderson and observation-space direct-inversion engines, with average-information optimization and expectation-maximization recovery. Numerical methods include sparse matrix factorization, preconditioned iterative solvers and stochastic trace and log-determinant approximations for eligible large-scale problems. Generalized models are fitted by penalized quasi-likelihood or native Laplace-approximated maximum likelihood, including joint models of responses from different families linked through shared random effects. Provides prediction, uncertainty quantification and inference tools for applications including quantitative genetics, genomic prediction, multi-environment trials and spatial analysis (Covarrubias-Pazaran, 2016 <doi:10.1371/journal.pone.0156744>; Maier et al., 2015 <doi:10.1016/j.ajhg.2014.12.006>; Jensen et al., 1997).
 Depends: R (>= 3.5.0), Matrix (>= 1.6-2), methods, stats, enhancer
 LazyLoad: yes
 License: GPL-3
@@ -19,18 +19,19 @@ LinkingTo: Rcpp, RcppArmadillo, RcppProgress, RcppEigen, Matrix
 SystemRequirements: METIS graph partitioning library (optional; enables
         nested-dissection sparse ordering for large relationship
         matrices, auto-detected at configure time, falls back to AMD
-        ordering when absent), NVIDIA CUDA toolkit with cuBLAS and
+        ordering when absent), NVIDIA GPU toolkit with cuBLAS and
         cuSOLVER (optional; enables GPU kernels on Linux through
-        SOMMER_CUDA_HOME; CUDA libraries are loaded dynamically)
+        SOMMER_CUDA_HOME; the GPU libraries are loaded dynamically at
+        run time and are not needed to build the package)
 Suggests: RcppArmadillo, flexiblas, RhpcBLASctl, parallelly, rmarkdown,
         knitr, plyr, parallel, orthopolynom, RSpectra, lattice, emmeans
-        (>= 1.4), estimability, testthat (>= 3.0.0), litedown
+        (>= 1.4), estimability, testthat (>= 3.0.0), rrBLUP, litedown
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 RoxygenNote: 7.3.2
 NeedsCompilation: yes
-Packaged: 2026-10-25 01:22:39 UTC; u10127375
+Packaged: 2026-11-14 00:14:53 UTC; giovannycovarrubias
 Author: Giovanny Covarrubias-Pazaran [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-7194-3837>)
 Repository: CRAN
-Date/Publication: 2026-10-25 14:40:02 UTC
+Date/Publication: 2026-11-14 09:10:08 UTC

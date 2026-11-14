@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Generalized linear mixed models with sommer</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-10-25</h3></div>
+<div class="date"><h3>2026-11-13</h3></div>
 </div>
 <div class="body">
 <pre><code class="language-r">library(sommer)
@@ -161,6 +161,10 @@ effects retain sommer’s usual structured Gaussian covariance model,
 \(u \sim N(0, G)\). Thus, <code>random</code>, <code>rcov</code>, <code>vsm()</code>, relationship precision
 matrices, and covariance structures are specified exactly as for a Gaussian
 mixed model.</p>
+<p>For the detailed statistical development—including the hierarchical model,
+the Laplace approximation, covariance parameterization, uncertainty,
+prediction targets, and validation strategy—see the companion
+<a href="sommer.glmm.theory.Rmd">GLMM theory vignette</a>.</p>
 <p>The default <code>family = gaussian()</code> with its identity link takes the ordinary
 linear mixed-model path. Supply another family explicitly for a GLMM:</p>
 <pre><code class="language-r">fit &lt;- mmes(fixed = outcome ~ treatment,
@@ -170,9 +174,854 @@ linear mixed-model path. Supply another family explicitly for a GLMM:</p>
   family = binomial(),
   control = mmes_control(update = list(blendWeight = 0)))
 </code></pre>
-<p>The initial implementation accepts one numeric response. Binomial responses
-may be a zero/one numeric vector; grouped-binomial matrix responses are not
-yet supported.</p>
+<p>PQL uses a single numeric response, with grouped-binomial proportions
+carrying their trials through <code>binm()</code>. Native Laplace additionally accepts
+two-column binomial successes/failures and the mixed-family trials-column
+interface described below.</p>
+<h1 id="estimation-methods">Estimation methods</h1>
+<p>PQL uses Henderson working fits by default. To fit the same PQL working
+problems in observation space instead, select <code>formulation=&quot;direct&quot;</code>:</p>
+<pre><code class="language-r">fit_direct &lt;- mmes(outcome ~ treatment,
+  random = ~ subject, data = dat, family = poisson(),
+  control = mmes_control(formulation = &quot;direct&quot;,
+    working = list(maxit = 30, tol = 1e-6)))
+summary(fit_direct)
+fitted(fit_direct, type = &quot;link&quot;)
+</code></pre>
+<p>Direct PQL supports ML or REML <strong>working-model</strong> estimation, structured random
+and residual covariance, grouped-binomial trials, scalar <code>familym()</code> models,
+supplied <code>W</code>, <code>weights=~block</code> metadata, <code>vcc</code>, and covariance warm starts.
+Observation filtering and offsets follow the same contract as Henderson PQL.
+The sparse predictor design is retained without fitting Henderson equations.
+<code>summary()</code> and Wald tests use the direct working-model fixed-effect covariance.
+As with Gaussian direct fits, <code>output$inverse=2</code> requests random-effect PEV.
+Prefer the default <code>output$inverse=0</code> and compute uncertainty after fitting:</p>
+<pre><code class="language-r">predict(fit_direct, D=&quot;subject&quot;, VarU=FALSE, sed=TRUE, pairwise=TRUE)
+fit_direct &lt;- postPEV(fit_direct, mode=1) # diagonal coefficient error covariance
+# postPEV(fit_direct, mode=2) returns full joint coefficient error covariance
+</code></pre>
+<p><code>predict()</code> supports classify terms, explicit coefficient contrasts, <code>Dtable</code>
+rules and level selections without a prior <code>postPEV()</code> call. Direct post-fit
+covariance uses the retained sparse designs, relationship precisions, residual
+mappings and final IRLS weights in observation space, not Henderson
+<code>C</code>/<code>Cscale</code>. Keep <code>output$coefficientMatrix=TRUE</code> (default) to retain these inputs.
+<code>output$panelSize</code> bounds diagonal covariance panels;
+<code>execution$denseMemoryMB</code> guards post-fit workspace (or prediction’s
+<code>maxMemoryMB</code> override). Full coefficient covariance requires quadratic storage,
+but diagonal PEV does not. No native factor pointers are stored in the fit.
+PQL prediction covariance is a link-scale working-model approximation conditional
+on fitted covariance parameters; coefficient contrasts do not automatically add
+formula offsets. Gaussian direct predictions also support <code>VarU</code> and
+<code>postVarU()</code>; these remain unavailable for PQL. <code>fitted()</code> and
+<code>residuals()</code> remain available. Direct formulation does not turn PQL into
+a marginal-likelihood method.</p>
+<p>PQL remains the default, and its structured covariance and relationship-matrix
+support are unchanged. An opt-in native Laplace method is available for
+binomial (logit, probit or complementary log-log), Poisson-log,
+zero-inflated Poisson, NB2-log, Gaussian-identity and Gamma-log models,
+including long-format <code>familym()</code>:</p>
+<pre><code class="language-r">fit_laplace &lt;- mmes(
+  outcome ~ treatment,
+  random = ~ subject,
+  data = dat,
+  family = binomial(),
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;)
+)
+summary(fit_laplace)
+fit_laplace$covParNative
+</code></pre>
+<p>The likelihood and conditional random-effect mode are evaluated by sommer’s
+native C++ module. It consumes the fixed/random designs and covariance
+precision structures prepared by sommer, including supported <code>CovarianceFactor</code>
+random covariance shapes and relationship precision matrices. Covariance
+parameters and fixed effects are optimized against the Laplace likelihood using
+<code>nlminb</code>, with native first derivatives of the full marginal Laplace objective
+(including mode dependence and the random Hessian determinant).
+<code>optimizer$maxit</code> controls this outer optimization and
+<code>modeMaxit</code>/<code>modeTol</code> control the inner random-effect mode solve.
+<code>ai_mme_sp2()</code> and <code>ai_reml_direct_sp2()</code> retain their Gaussian objective and
+are not called as if they optimized the GLMM likelihood. This creates a shared
+native design/covariance seam without modifying their Gaussian score equations.</p>
+<p>Preparation now stops after constructing designs and descriptors, retaining
+the actual response family without fitting a Gaussian working model.
+Reusable native family and precision modules supply stable log densities,
+scores, curvature derivatives and descriptor-native precision derivatives.
+Relationship factorizations are computed once per fitting context; covariance
+states and CHOLMOD symbolic analysis are reused when unchanged. Exact
+first-score traces use bounded dense solve panels rather than a full
+<code>H_uu^-1</code> or <code>Z H_uu^-1 Z'</code>. Sparse Kronecker precision blocks are still
+assembled: this is not a fully matrix-free implementation or a total-memory
+guarantee. Set the panel budget with <code>execution$denseMemoryMB</code>;
+other non-default Gaussian resource controls remain unsupported on this route.
+The fitting-local context is not stored in the fitted object.</p>
+<p>The native likelihood supports binary and grouped-binomial responses,
+formula offsets, and random covariance structures accepted by the
+Henderson setup. It requires <code>method$objective = &quot;ml&quot;</code>. Structured residual
+covariance, <code>W</code> and <code>weights</code> metadata are supported for Gaussian observation
+blocks (see below), not for discrete observation errors.
+Direct formulation and known-covariance solve mode are not yet supported.
+Native Laplace fitting requires <code>output$inverse=0</code>; PEV is calculated only
+after fitting with <code>postPEV(fit, mode = 1L or 2L)</code>. New-data predictions
+support conditional effects for known levels, zero-random-effect means, and
+response-scale population means for supported structured Gaussian random effects.
+Use <code>predict(fit, newdata, se.fit=TRUE)</code> for conditional or
+zero-random-effect standard errors. <code>cov.fit=TRUE</code> additionally returns the
+full prediction covariance when it fits within <code>execution$denseMemoryMB</code>.
+These are local observed-information approximations conditional on fitted
+covariance/family parameters. Population-mean SEs propagate estimated outer
+parameters after fitting; nominal integration has the bounds described below.
+No other mixed-model
+package is used as a fitting backend.</p>
+<h2 id="expanded-response-families-and-mixed-traits">Expanded response families and mixed traits</h2>
+<h3 id="choosing-laplace-linear-algebra">Choosing Laplace linear algebra</h3>
+<p>The same Laplace likelihood can be evaluated from two sides:</p>
+<ul>
+<li><code>backend=&quot;random&quot;</code> factors equations indexed by hidden random coefficients.
+This is often best for sparse designs and relatively few random effects.</li>
+<li><code>backend=&quot;observation&quot;</code> factors a dense system indexed by predictor rows,
+using sparse prior-precision solves. It can help when many random
+coefficients induce dense coupling but there are relatively few records.
+For nominal responses, each non-reference logit contributes a predictor row.</li>
+</ul>
+<pre><code class="language-r">control &lt;- mmes_control(
+  likelihood = list(backend = &quot;auto&quot;),
+  execution = list(denseMemoryMB = 1000))
+fit &lt;- mmes(count ~ treatment, random = ~ plant,
+  data = dat, family = poisson(), control = control,
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;))
+fit$executionPlan$glmm$backend
+</code></pre>
+<p><code>&quot;auto&quot;</code> is the default. It selects observation space only when the number
+of random coefficients is at least twice the number of predictor rows,
+the random design suggests dense coefficient coupling, and the estimated
+workspace fits the memory budget. Otherwise it retains random-space
+factorization. The coupling estimate is prior-precision nonzeros plus the
+sum of squared row support sizes, compared with one quarter of the squared
+random dimension. This conservative heuristic is not a measured cost model
+or a promise of faster fitting. Either backend can be requested explicitly;
+memory or numerical failures are reported, not silently switched away.
+The decision is fixed when an objective context is constructed.</p>
+<p>Both routes use the same family likelihoods, covariance descriptors, mode
+criterion, outer optimizer, determinant correction and constraints, including
+signed ZIP curvature and nominal/Gaussian blocks. This is <strong>not</strong> direct PQL
+and does not improve the statistical accuracy of the Laplace approximation.
+Keep <code>formulation=&quot;henderson&quot;</code> at the public Laplace preparation interface;
+select its algebra with <code>likelihood$backend</code>, not Gaussian <code>solve$backend</code>.</p>
+<p>The observation route forms the dense covariance among predictor rows,
+but never a full random covariance or random-effect Hessian. Its covariance
+is cached while the random covariance parameters are unchanged; changing
+those parameters rebuilds it. Dense covariance, eigen/root and factor
+workspace and solve panels are checked against <code>execution$denseMemoryMB</code>.
+Sparse precision storage/factor fill is not a strict total-memory guarantee.
+Large numbers of predictor rows can make this route inappropriate.</p>
+<p>SE and PEV remain strictly post-fit. Saved observation fits contain ordinary
+designs/metadata rather than native pointers or a random-effect Hessian.
+Inference reconstructs operation-local mode solves; joint coefficient solves
+use a fixed-effect Schur complement. Full requested covariance output can
+still be large and is memory-guarded. Prediction, serialization, bootstrap
+and covariance constraints preserve the chosen algebra.</p>
+<p>For reproducible timing comparisons, load the working-tree package with
+<code>pkgload::load_all()</code> and source <code>inst/benchmarks/laplace-backends.R</code>.
+It checks numerical parity before measuring warm objective-plus-gradient
+calls with one BLAS thread, covariance-changing calls, and the cold context
+construction/first evaluation. The warm timings exclude preparation and the
+cold covariance build, and are not whole-fit speed guarantees.</p>
+<p>A source-tree CPU/OpenBLAS run of that script gave the following median
+seconds per <strong>covariance-changing objective plus analytic gradient</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Random design</th>
+<th align="right">Predictor rows</th>
+<th align="right">Random coefficients</th>
+<th align="right">Random backend</th>
+<th align="right">Observation backend</th>
+<th>Auto</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dense</td>
+<td align="right">32</td>
+<td align="right">256</td>
+<td align="right">0.283</td>
+<td align="right">0.026</td>
+<td>observation</td>
+</tr>
+<tr>
+<td>Dense</td>
+<td align="right">64</td>
+<td align="right">512</td>
+<td align="right">1.615</td>
+<td align="right">0.160</td>
+<td>observation</td>
+</tr>
+<tr>
+<td>Sparse</td>
+<td align="right">64</td>
+<td align="right">512</td>
+<td align="right">0.013</td>
+<td align="right">0.031</td>
+<td>random</td>
+</tr>
+<tr>
+<td>Dense, relatively few coefficients</td>
+<td align="right">128</td>
+<td align="right">32</td>
+<td align="right">0.019</td>
+<td align="right">0.018</td>
+<td>random</td>
+</tr>
+</tbody>
+</table>
+<p>The two dense many-coefficient cases improved roughly 10–11-fold, whereas
+observation space was slower for the sparse case. Backend likelihood and
+gradient differences were below <code>2e-12</code> in these fixtures. These small
+synthetic benchmarks justify the targeted route and conservative selection,
+not a universal timing claim; rerun them on the intended data and hardware.</p>
+<h3 id="exact-fitting-accelerations">Exact fitting accelerations</h3>
+<p>The outer optimizer remains <code>nlminb</code>, supplied with first derivatives;
+the conditional mode still uses Newton steps and the existing line search.
+No outer AI algorithm, relaxed inner accuracy, whitening or approximate
+integration is introduced. Controls retain distinct mathematical owners:</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Default</th>
+<th>Alternative and meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode$warmStart</code></td>
+<td><code>&quot;auto&quot;</code></td>
+<td><code>&quot;off&quot;</code> restores zero starts; <code>&quot;on&quot;</code> explicitly requests successful-mode reuse.</td>
+</tr>
+<tr>
+<td><code>optimizer$gradient</code></td>
+<td><code>&quot;analytic&quot;</code></td>
+<td><code>&quot;central&quot;</code> uses central differences of the same marginal likelihood.</td>
+</tr>
+<tr>
+<td><code>likelihood$trace</code></td>
+<td><code>&quot;panels&quot;</code></td>
+<td><code>&quot;selected&quot;</code> contracts an exact Cholesky inverse subset.</td>
+</tr>
+<tr>
+<td><code>likelihood$blocks</code></td>
+<td><code>&quot;off&quot;</code></td>
+<td><code>&quot;on&quot;</code> factors exact independent mode-Hessian components.</td>
+</tr>
+</tbody>
+</table>
+<p>Warm starts reuse the last <strong>successful</strong> mode for nearby changed outer
+proposals, separately from the exact-parameter likelihood/score cache.
+Failed warm solves retry zero; convergence tolerances and line searches do
+not change. All current families except ZIP have concave conditional
+likelihoods. ZIP can have several stationary points: automatic reuse is
+disabled, and explicit <code>&quot;on&quot;</code> always cold-verifies subsequent proposals and
+returns the historical zero-start result. It offers no guaranteed ZIP
+speedup, but does not change which local root defines the likelihood.</p>
+<p>Mixed nominal analytic scores contract each observation’s full logit
+covariance with the categorical third cumulant, then use the shared adjoint
+mode correction. This includes fixed, covariance, ordinal-cutpoint and
+other nuisance derivatives, Gaussian residual blocks and reduced <code>vcc</code>
+coordinates. No finite-difference fitting gradient is needed by default.</p>
+<p>Selected traces reuse an LL’ Takahashi inverse subset. A required entry
+outside the filled Cholesky pattern triggers an <strong>exact bounded solve</strong>;
+it is never assumed zero. Block solves use the full numeric Hessian graph,
+including signed and zero curvature; graph membership is rebuilt when it
+changes. Both choices require <code>backend=&quot;random&quot;</code>; explicit incompatible
+requests or insufficient workspace error. They preserve the same
+likelihood, but overhead and fill can make them slower.</p>
+<pre><code class="language-r">control &lt;- mmes_control(
+  optimizer = list(gradient = &quot;analytic&quot;),
+  mode = list(warmStart = &quot;auto&quot;),
+  likelihood = list(backend = &quot;random&quot;,
+    trace = &quot;selected&quot;, blocks = &quot;on&quot;))
+fit$laplaceDiagnostics$nativeWork
+</code></pre>
+<p>Native work records warm attempts, cold retries/checks, mode iterations,
+selected-subset builds, exact contraction panels and block count.
+The choices persist through prediction, uncertainty, bootstrap and saved
+fits. SE and PEV remain strictly post-fit: inverse-subset use during
+gradient evaluation is not public uncertainty estimation.</p>
+<p>Source <code>inst/benchmarks/laplace-acceleration.R</code> after loading the working-tree
+package. It uses one BLAS thread, median timings over three batches and
+checks every proposal/fit against the reference. Whole-fit comparisons
+include preparation and outer optimization. Warm mode reuse and analytic
+mixed scores improved the tested workloads; selected and block paths were
+not uniformly better and remain opt-in. Timing results below are
+fixture-specific rather than guarantees for arbitrary models.</p>
+<p>The final source-tree CPU/OpenBLAS run measured:</p>
+<table>
+<thead>
+<tr>
+<th>Workload</th>
+<th align="right">Reference seconds</th>
+<th align="right">Accelerated seconds</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Complete Poisson fit, warm reuse</td>
+<td align="right">0.520</td>
+<td align="right">0.397</td>
+<td>1.31x faster; mode iterations 114 to 66</td>
+</tr>
+<tr>
+<td>Complete three-trait mixed fit, analytic versus numeric scores</td>
+<td align="right">18.345</td>
+<td align="right">1.768</td>
+<td>10.38x faster</td>
+</tr>
+<tr>
+<td>Mixed objective and score, analytic versus numeric</td>
+<td align="right">0.645</td>
+<td align="right">0.043</td>
+<td>14.96x faster</td>
+</tr>
+<tr>
+<td>Independent sparse predictor system, selected versus panels (1536 rows, 256 coefficients)</td>
+<td align="right">0.0559</td>
+<td align="right">0.0405</td>
+<td>1.38x faster</td>
+</tr>
+<tr>
+<td>Chain precision, selected versus panels (1536 rows, 256 coefficients)</td>
+<td align="right">0.0542</td>
+<td align="right">0.0456</td>
+<td>1.19x faster</td>
+</tr>
+<tr>
+<td>Dense design, selected versus panels (96 rows, 48 coefficients)</td>
+<td align="right">0.0257</td>
+<td align="right">0.0743</td>
+<td>2.89x slower</td>
+</tr>
+<tr>
+<td>Independent sparse system, explicit blocks versus global factorization</td>
+<td align="right">0.0559</td>
+<td align="right">0.0962</td>
+<td>1.72x slower</td>
+</tr>
+</tbody>
+</table>
+<p>Native-system rows measure covariance-changing objective-plus-score calls,
+not complete fits. Timed proposals retained likelihood differences below
+<code>1e-8</code> and score differences below <code>1e-7</code>. Sparse native warm runs used
+273 mode iterations versus 540 cold iterations across the same 90 timed
+proposals. Selected contractions removed all 5040 reference contraction
+panels in those sparse runs, but that reduction alone did not predict
+wall time on dense models. Consequently warm reuse and analytic scores
+are defaults; selected and block paths remain explicit workload-dependent
+choices, with global sparse Cholesky already exploiting independence well.
+The benchmark fixes warm starts off when comparing trace/block/gradient
+techniques, so each comparison measures that individual technique.</p>
+<h3 id="equality-and-ratio-constraints-in-native-laplace-models">Equality and ratio constraints in native Laplace models</h3>
+<p>Native Laplace supports <code>vcc</code> for random covariance parameters in scalar,
+ordinal, nominal and mixed <code>familym()</code> models. Constraints are exact in the
+shared working-coordinate map, rather than a penalty or a post-fit repair.
+Inspect the parameter table using the same Laplace control as
+the fit:</p>
+<pre><code class="language-r">laplace_control &lt;- mmes_control(
+  diagnostics = list(verbose = FALSE, dateWarning = FALSE))
+setup_control &lt;- laplace_control
+setup_control$output$setup &lt;- TRUE
+setup &lt;- mmes(y ~ x, random = ~ group + block, data = dat,
+  family = poisson(), control = setup_control,
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;))
+setup$vcParams
+fit &lt;- mmes(y ~ x, random = ~ group + block, data = dat,
+  family = poisson(), method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control,
+  vcc = data.frame(parameter = c(1, 2), group = 1, scale = c(2, 1)))
+</code></pre>
+<p>Here the group variance is twice the block variance. Fully qualified parameter
+names from <code>setup$vcParams</code> can replace indices. Each constraint group needs
+at least two members with compatible transforms. A fixed member fixes its
+whole group; conflicting fixed members are rejected.</p>
+<p>This table excludes the synthetic residual scale used in Gaussian preparation.
+If actual structured Gaussian residual blocks are requested, their parameters
+are also reported under <code>&quot;residual&quot;</code>, but are not accepted as <code>vcc</code> members.
+Family dispersion, NB2 shape, ordinal cutpoints and zero-inflation coefficients
+are <strong>not</strong> <code>vcc</code> parameters. AIC/BIC count independent coordinates, not tied
+members. Covariance SEs, prediction uncertainty and PEV propagate the constraint
+map after fitting; fitting itself still computes no Hessian or PEV.
+<code>anova()</code> comparisons retain the nested-fixed-effects contract and require the
+same covariance constraints in both fits.</p>
+<h3 id="structured-gaussian-observation-residual-blocks">Structured Gaussian observation-residual blocks</h3>
+<p>Native Laplace can combine correlated Gaussian observations with the existing
+scalar, ordinal and nominal likelihoods. For Gaussian rows,
+\(y_G\mid u\sim N(X_G\beta+Z_Gu,R)\); discrete observations retain their existing
+conditional likelihoods. With only Gaussian responses, this integration is
+the exact Gaussian ML likelihood, not an approximation.</p>
+<pre><code class="language-r">fit &lt;- mmes(y ~ time + x, random = ~ group,
+  rcov = ~ vsm(ar1m(time), ism(record)),
+  data = dat, family = gaussian(), method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control)
+
+# Covariance between Gaussian traits paired within a record:
+mixed &lt;- mmes(y ~ trait + trait:x - 1, random = ~ group,
+  rcov = ~ vsm(usm(trait), ism(record)),
+  data = dat_long,
+  family = familym(&quot;trait&quot;, height = gaussian(), weight = gaussian(),
+    count = poisson()), method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control)
+</code></pre>
+<p><code>rcov</code> is evaluated on the Gaussian subset only. Use explicit pairing keys,
+especially for incomplete or unbalanced repeated measurements.
+The residual descriptor owns Gaussian variances; do not additionally configure
+Gaussian <code>familyParameters</code>. Omitting structured <code>rcov</code>, <code>W</code> and
+<code>weights</code> preserves the previous independent family-dispersion model.</p>
+<p><code>W</code> uses the existing sommer residual transformation. It may cover the original
+or retained data, or the original or retained Gaussian subset. A
+full-data matrix must be identity on non-Gaussian observations and have zero
+cross-family entries. <code>weights = ~trial</code> declares independent blocks of <code>W</code>;
+it does not generate numerical weights. Missing residual coordinates are
+filtered with <code>naMethodR</code>, and matrices/mappings follow the retained-row order.
+If matrix dimensions ambiguously match different subsets, supply <code>W</code> for all
+original observations rather than relying on an implicit row alignment.</p>
+<p>Analytic scores include the residual determinant, mode response and Laplace
+determinant dependence. Numerical-Hessian SEs, prediction uncertainty and PEV
+remain post-fit; simulations and bootstrap refits preserve the joint Gaussian
+residual law. Gaussian Pearson/quantile residuals use marginal variances;
+deviance residuals are Cholesky-whitened and depend on observation order.
+The implementation reuses the residual covariance assembler with dense
+Gaussian-subset matrices and guards workspace through <code>execution$denseMemoryMB</code>.
+It does not provide Gaussian-discrete residual correlations or an arbitrary
+correlated discrete likelihood.</p>
+<p>Use <code>binm(successes, trials=trials)</code> or <code>cbind(successes, failures)</code> for
+grouped binomial responses. Positive integer trial totals and integer counts
+are required. The marginal likelihood retains combinatorial constants.
+Fitted values and response/working residuals are proportions, and Pearson
+variance is <code>p*(1-p)/trials</code>; trial counts are stored in <code>priorWeights</code>.
+Binomial logit, probit and complementary log-log links are supported.</p>
+<p><code>nbinom2(theta=2)</code> is sommer’s native NB2 family constructor:
+<code>Var(Y|u) = mu + mu^2/theta</code>, with a log link. Shape is jointly estimated
+by default. To fix it, use
+<code>familyParameters=list(theta=2, estimate=FALSE)</code>.
+<code>zipoisson(pi=0.1)</code> adds a structural-zero mixture to a Poisson count
+component. It estimates a separate intercept-only logit probability by
+default; fix it with
+<code>familyParameters=list(zeroInflation=0.2, estimate=FALSE)</code>.
+The count linear predictor models the underlying Poisson mean, while fitted
+and response-scale predictions report <code>(1-pi)*mu</code>. A fixed-effects zero formula
+is available with <code>zipoisson(zero=~covariates)</code> as described below; zero-component
+random effects remain unsupported. This is not a hurdle model or zero-inflated NB2.</p>
+<pre><code class="language-r">fit_zip &lt;- mmes(
+  count ~ treatment,
+  random = ~ subject,
+  data = dat,
+  family = zipoisson(pi = 0.1),
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;),
+  familyParameters = list(zeroInflation = 0.1, estimate = TRUE)
+)
+fit_zip$familyParameters
+</code></pre>
+<p>For a covariate-dependent structural-zero probability, use a separate
+fixed-effects logit formula:</p>
+<pre><code class="language-r">fit_zip_formula &lt;- mmes(
+  count ~ treatment,
+  random = ~ subject,
+  data = dat,
+  family = zipoisson(pi=0.1, zero=~treatment),
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;)
+)
+fit_zip_formula$zeroCoefficients
+summary(fit_zip_formula)$zeroCoefficients
+</code></pre>
+<p>The zero formula has its own design and optional offset; it does not add
+terms to the count predictor. An intercept starts at <code>qlogis(pi)</code> and other
+zero coefficients at zero. A formula without an intercept starts all its
+coefficients at zero. Such a formula requires <code>estimate=TRUE</code>; a fixed
+scalar probability still uses <code>zero=~1</code> and <code>familyParameters</code>. Formula
+coefficients are reported on the logit scale in <code>zeroCoefficients</code>, not as a
+single structural-zero probability in <code>familyParameters</code>. All fitted and
+response predictions, simulations, and residuals use the row-specific
+probabilities. Missing zero covariates follow <code>naMethodX</code>, only on their
+declared ZIP trait’s rows in a mixed-family model. Prediction preserves
+training factor coding and transformed terms and rejects missing covariates
+or unseen factor levels.</p>
+<p>Fitted ZIP models include a low-count screening report in
+<code>fit_zip_formula$laplaceDiagnostics$zip</code>. It summarizes retained zeros and
+positive counts, zero-design rank, fitted structural-zero probabilities, and
+the estimated split of observed zeros between the structural and Poisson
+components. Low-information and near-boundary flags are heuristic diagnostics,
+not identification tests or inferential guarantees. They use accepted-fit
+values only; standard errors and PEV remain post-fit.</p>
+<p>The formula extension has a bounded calibration envelope, not a universal
+identifiability guarantee. In development calibration with 300 datasets per
+scenario, the three moderate-rate settings (rate 2, 60 groups, six records
+per group, zero slopes 0/0.3/0.6) passed all registered gates. At rate 0.5
+with zero slope 0.6, convergence was 97.7%, joint SE availability 81.3%, and
+both zero coefficients failed the bias tolerance. Sparse and exact-Poisson
+stress settings were less reliable. Use particular caution with low counts,
+nearly separated zero designs and boundary estimates; do not interpret an
+available Wald interval as proof of regular inference.</p>
+<p>With a nontrivial zero formula, <code>predict(se.fit=TRUE)</code> uses
+post-fit joint outer-parameter curvature, propagating zero coefficients and
+their cross-covariances as well as count/covariance parameters. Conditional
+known-level predictions also propagate mode dependence and add the local
+conditional latent-effect covariance. These local delta approximations
+differ from the parameter-fixed coefficient approximation used by the
+legacy intercept-only prediction path. Neither includes future-response
+sampling noise. Boundary or invalid joint curvature makes uncertainty
+unavailable; sparse-data separation can also produce a numerical-boundary
+error rather than a usable fit.</p>
+<p>In <code>familym()</code>, use <code>zipoisson()</code> only for a trait that needs a zero-inflated
+Poisson likelihood; put its <code>familyParameters</code> settings in that trait’s named
+nested list.
+Gaussian-identity and Gamma-log families likewise estimate a positive
+dispersion by default; configure them with
+<code>list(dispersion=0.7, estimate=FALSE)</code> or an estimated starting value.
+Gaussian dispersion is residual variance. Gamma dispersion satisfies
+<code>Var(Y|u)=dispersion*mu^2</code>, so Gamma shape is its reciprocal.
+Gaussian integration is exact, but ordinary Gaussian fitting remains on
+its existing engine unless Laplace is explicitly selected.</p>
+<pre><code class="language-r">fit_mixed &lt;- mmes(
+  outcome ~ trait - 1 + trait:covariate,
+  random = ~ vsm(usm(trait), ism(subject)),
+  data = long_data,
+  family = familym(
+    &quot;trait&quot;, binary = binomial(&quot;probit&quot;), counts = nbinom2(theta=2),
+    positive = Gamma(&quot;log&quot;), continuous = gaussian()
+  ),
+  method = mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;),
+  familyParameters=list(
+    counts=list(theta=2, estimate=TRUE),
+    positive=list(dispersion=0.3, estimate=TRUE),
+    continuous=list(dispersion=1, estimate=FALSE)
+  )
+)
+fit_mixed$familyParameters
+fit_mixed$dispersion
+</code></pre>
+<p>Every retained row has a declared observation family. Random covariance can
+connect traits; observation densities are conditionally independent given
+those random effects. Unlike PQL, this does not require a trait-structured
+residual term or placing a fixed-dispersion trait first. Omit <code>rcov</code> or use
+<code>~units</code>; structured residual correlation is still unsupported.</p>
+<p>For grouped-binomial rows among other response types, use
+<code>familym(&quot;trait&quot;, ..., trials=&quot;trial_count&quot;)</code>. The response contains integer
+successes on binomial rows and ordinary response values on other rows.
+The trial column holds positive integer totals for binomial rows and one
+for all other rows. Missing trait/trial values join the fixed-covariate
+filtering policy; unknown non-missing traits error. Do not additionally
+declare trials in a response attribute or two-column response.</p>
+<p>Native Taylor derivative kernels provide likelihood scores, observed
+curvature and its first/second predictor derivatives, plus log-shape/
+dispersion mixed derivatives. Nuisance scores include both conditional-mode
+and Laplace determinant dependence. The fitted <code>familyParameters</code> reports
+estimated or fixed natural-scale values, including the zero-inflation
+probability; <code>summary(fit)$familyParameters</code>
+adds approximate delta-method uncertainty after fitting when joint curvature
+is valid. Estimated parameters count in AIC/BIC. For single-family NB2 fits,
+<code>theta.nb</code> is available on the fitted object; use the summary table for its
+post-fit standard error. The numerical Hessian and existing boundary
+restrictions still apply.
+These families do not yet imply beta-binomial, zero-inflated NB2, hurdle,
+other links, or arbitrary user-defined native likelihood support.</p>
+<h2 id="ordered-categorical-native-laplace-models">Ordered categorical native Laplace models</h2>
+<p>Single-family <code>ordinal(&quot;logit&quot;)</code> and <code>ordinal(&quot;probit&quot;)</code> models use
+<code>P(Y &lt;= k | u) = F(cutpoint[k] - eta)</code>: positive coefficients favor higher
+categories. This is experimental cumulative-link support, not an unordered
+multinomial likelihood. PQL remains unsupported; categorical <code>familym()</code>
+support is described below.
+Use an explicitly ordered factor or contiguous numeric category codes
+<code>1,...,K</code>; labels and declared factor levels are preserved.</p>
+<pre><code class="language-r">ctrl &lt;- mmes_control()
+fit_ord &lt;- mmes(rating ~ treatment + offset(exposure),
+  random = ~ group, data = dat, family = ordinal(), control = ctrl,
+  method = mmes_method(objective = &quot;ml&quot;, integration = &quot;laplace&quot;))
+fitted(fit_ord)                       # n by K labelled probability matrix
+predict(fit_ord, newdata = newdat)
+predict(fit_ord, re.form = NA)         # zero random effects
+predict(fit_ord, re.form = &quot;population&quot;)
+predict(fit_ord, type = &quot;link&quot;)        # latent predictor, not category codes
+predict(fit_ord, type = &quot;mean&quot;)        # coding-dependent expected category
+summary(fit_ord)$thresholds           # cutpoint uncertainty, post-fit only
+predict(fit_ord, se.fit = TRUE, cov.fit = TRUE)
+simulate(fit_ord, nsim = 2, seed = 12)  # ordered factors with original levels
+</code></pre>
+<p>By default all cutpoints are estimated, starting from retained cumulative
+frequencies. Preparation removes only the existing intercept column,
+preserving factor contrasts, and rejects any remaining location confounding.
+All categories must remain observed after filtering. Set
+<code>familyParameters=list(thresholds=c(-1,1), estimate=FALSE)</code> to fix
+cutpoints instead; the formula intercept is then retained, and declared
+ordered-factor levels without retained observations are allowed.</p>
+<p><code>type=&quot;response&quot;</code> and <code>&quot;probabilities&quot;</code> return the same probability matrix.
+Response, Pearson and working residuals use the numeric category coding;
+deviance residuals and randomized quantile residuals use category probabilities.
+Population probabilities use exact normal convolution for probit and
+24-node Gaussian quadrature for logit under the existing restricted
+random-covariance eligibility.</p>
+<h2 id="categorical-traits-in-familym">Categorical traits in <code>familym()</code></h2>
+<p>Native Laplace ML can combine ordinal, nominal and scalar traits in one
+long-format numeric response column. For each categorical trait use codes
+<code>1,...,K</code>; returned probability columns carry those labels. Nominal responses
+contribute one joint softmax likelihood per observation, including all
+cross-logit curvature, <strong>not</strong> independent binary likelihoods.</p>
+<pre><code class="language-r">fit_mix &lt;- mmes(response ~ trait + trait:x - 1,
+  random = ~ vsm(ism(group), sigma2 = 0.2),
+  data = longdata,
+  family = familym(&quot;trait&quot;, rating = ordinal(),
+    choice = multinomial(reference = &quot;3&quot;), count = poisson()),
+  control = ctrl, method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;))
+fitted(fit_mix)                         # named list: probability matrices/vectors
+predict(fit_mix, newdata = newlongdata, type = &quot;response&quot;)
+predict(fit_mix, re.form = NA)           # same list, zero random effects
+predict(fit_mix, se.fit = TRUE, cov.fit = TRUE, uncertainty = &quot;full&quot;)
+summary(fit_mix)$thresholds             # trait-labelled cutpoint SE, post-fit only
+postPEV(fit_mix, mode = 1)
+simulate(fit_mix, nsim = 2, seed = 12)   # original numeric codes and row order
+boot_mmes(fit_mix, nsim = 199, seed = 12)
+</code></pre>
+<p>Nominal fixed coefficients are category-specific. Estimated ordinal locations
+are represented by cutpoints rather than aliased fixed intercept columns;
+settings such as <code>familyParameters=list(rating=list(thresholds=c(-1,1), estimate=FALSE))</code> retain fixed cutpoints and identified formula intercepts.</p>
+<p>The random formula is not automatically expanded: <code>~group</code> shares its
+existing random coefficient across each nominal comparison. Request separate
+coordinates explicitly with
+<code>~vsm(ism(.familyCoordinate), ism(group))</code>, or specify their covariance using
+the existing descriptors. Levels are <code>trait:location</code> for scalar/ordinal
+traits and <code>trait:category</code> for nominal non-reference categories.
+<code>.nominalCategory</code> belongs to single-family nominal models and errors here
+rather than guessing an independent expansion.</p>
+<p>Mixed residuals are trait-named, using each family’s existing definitions.
+Nominal working/quantile residuals remain undefined. Conditional and full
+post-fit prediction uncertainty return matching <code>fit</code>/<code>se.fit</code> lists;
+<code>cov.fit</code> is the joint covariance in trait/category/within-trait-row order.
+Population probabilities/means use the same structured latent covariance as
+fitting, including nonidentity relationship precision and non-unit loadings.
+Population <code>se.fit=TRUE</code> propagates all estimated outer parameters and returns
+<code>uncertainty=&quot;full&quot;</code>; it describes uncertainty in the integrated mean, not a
+future response. Nominal integration supports up to four categories with the
+deterministic accuracy check below. Classify aggregation remains unsupported.</p>
+<p>Mixed nominal outer gradients are native analytic, including mode and
+determinant dependence. <code>optimizer$gradient=&quot;numeric&quot;</code> retains the
+central-difference reference alternative. Scalar/ordinal gradients remain
+native analytic. Gaussian and PQL routes
+are unchanged. All SE, parameter covariance, prediction uncertainty and PEV
+remain post-fit, subject to <code>execution$denseMemoryMB</code>; fitting still requires
+<code>output$inverse=0</code>.</p>
+<p>No numerical Hessian or PEV is calculated during fitting. Post-fit prediction
+uncertainty propagates the joint cutpoint, fixed-effect and covariance-parameter
+covariance, mode dependence, and (for conditional prediction) local latent
+variance. Probability SEs match the probability matrix shape; full covariance
+is ordered by category, with all prediction rows for each category, and labels
+<code>category:row</code>. <code>postPEV()</code> also propagates joint parameter uncertainty through
+the modes rather than treating estimated cutpoints as known. <code>vcov()</code> continues
+to return only the fixed-effect covariance block.</p>
+<p><code>boot_mmes()</code> supports the same category experiment and nested slope
+comparisons, retaining cutpoint-location/log-gap coordinates and explicit
+absent-category refit failures. Implementation checks include independent
+<code>MASS::polr()</code> likelihood limits and probability/uncertainty references, but
+do not establish coverage calibration for sparse categories, separation or
+weakly identified random covariance.</p>
+<p>A subsequent external targeted study ran 3,000 paired datasets and 6,900
+fits, including <code>ordinal::clmm()</code> higher-order quadrature and alternate-start
+checks. All 1,200 regular-scenario fits converged, with 99.7–100% joint SE
+availability and passing parameter-recovery gates. However, <strong>18 of 712
+registered regular gates failed</strong>, mainly probability coverage/RMSE; the full
+targeted inference envelope is not qualified. Regular pointwise probability
+coverage ranged from 90.3% to 98.0%, with some Wilson intervals excluding 95%.
+Sparse-category fit availability reflected intentional rejection of absent
+declared categories; weak-variance scenarios often lacked usable uncertainty
+despite complete optimizer convergence. These results prioritize post-fit
+probability-interval calibration, not expanding the model class or relaxing
+the current failure guards. Random-effect PEV coverage and fixed-cutpoint
+inference were not assessed by this study.</p>
+<p>A separate held-out interval study used 1,200 fresh datasets and paired
+Wald, logit, probit and arcsine delta intervals, without changing fitting or
+SE calculation. All fits converged and SE availability was 99.7–100%.
+Of 96 registered pointwise cells per method, 8/3/⅘ respectively failed;
+none passed the full envelope. Logit transformation reduced the number of
+failed gates but is not a general coverage correction. No new interval
+default or public option was selected after observing these results.
+Refit-bootstrap calibration remains pending; these were not bootstrap
+intervals or joint probability regions.</p>
+<h2 id="native-laplace-validation-and-diagnostics">Native Laplace validation and diagnostics</h2>
+<p>Use <code>optimizer$maxit</code>, <code>mode$maxit</code> and <code>mode$tol</code> to control this route.
+Non-default Gaussian solver, convergence, proposal, update, output and resource
+controls are rejected, not treated as Laplace controls. The derivative panel
+memory budget, BLAS thread selection and ordinary verbose/date-warning settings
+remain accepted. Covariance
+coordinates use their descriptor transforms and positive-definiteness checks,
+not a common statistical bound of <code>[-25, 25]</code>. Exponential coordinates outside
+a machine-derived numerical range are rejected before evaluation.</p>
+<p><code>fit$laplaceDiagnostics</code> separates <code>outerConverged</code>, <code>modeConverged</code>,
+<code>curvatureValid</code>, <code>uncertaintyValid</code>, <code>boundary</code>, <code>boundaryParameters</code>, and
+<code>rejectedEvaluations</code>. Rejected proposals retain reasons; a mode iteration
+limit at the starting or final parameters is an error. Covariance callback
+errors propagate instead of being converted into an apparently valid fit.
+Distinct outer proposals start from the same zero random-effect vector.
+Only identical parameters and mode controls reuse a converged mode, so scores
+and numerical Hessians do not depend on the order of earlier proposals.
+<code>gradient</code> records the marginal log-likelihood score at the reported parameters.
+<code>nativeWork</code> records objective calls, mode solves, symbolic analyses,
+relationship factorizations and descriptor updates/reuses through the final
+optimizer score evaluation. Uncertainty Hessians are not calculated during
+fitting.</p>
+<p>A successful optimizer return is not evidence that standard errors are valid.
+<code>vcov(fit)</code> and <code>summary(fit)</code> calculate uncertainty after fitting, only for a
+converged, interior fit with a positive-definite, numerically nonsingular joint
+parameter Hessian, which is evaluated numerically on demand.
+Otherwise sommer warns and reports <code>NA</code>, rather than clamping negative
+inverse-Hessian diagonal entries to zero. Covariance-parameter standard errors
+are transformed to the natural scale by the delta method and appear in
+<code>summary(fit)$varcomp</code> only when the same uncertainty gate is valid. Fixed covariance
+parameters have no estimated standard error. These local curvature
+approximations are not calibrated confidence intervals. Boundary warnings
+use covariance eigenvalue ratios and descriptor-coordinate screening
+(positive coordinates relative to their starting values); they are numerical
+diagnostics, not calibrated hypothesis tests. Check sensitivity to covariance
+starts.</p>
+<p>For a valid interior fit, <code>vcov(fit)</code> returns the fixed-effect block of the
+joint numerical-Hessian covariance approximation. <code>anova(fit)</code> reports
+term-wise Wald chi-square tests using that covariance. A two-model
+<code>anova(smaller, larger)</code> comparison is allowed only for converged, strictly
+nested fixed-effect models with the same observations, response family and
+trials, offsets, random formula, and covariance structure. Comparisons are
+refused if either fit is flagged at a boundary. This does not implement
+variance-component likelihood-ratio tests: their null distributions may be
+nonstandard and require parametric bootstrap or other calibration.
+<code>wald_mmes(fit, ssType=&quot;conditional&quot;, denDF=&quot;none&quot;, terms=...)</code> selects
+conditional asymptotic term tests; small-sample denominator-df approximations
+are not available for the native Laplace likelihood.</p>
+<p>For an explicitly post-fit population parametric bootstrap, use
+<code>boot_mmes(fit, nsim=999, seed=17)</code>. It draws new random effects and responses,
+refits the stored native likelihood, and reports optimizer-scale parameter
+draws and descriptive percentile intervals without computing refit Hessians
+or PEV. <code>boot_mmes(smaller, larger, nsim=999, seed=17)</code> calibrates a nested
+count-fixed-effect likelihood-ratio statistic under the smaller model.
+This is not a variance-component or zero-inflation selection test.
+Inspect <code>diagnostics</code>: every failed or nonconvergent refit is retained.
+If any fail, the ordinary bootstrap p-value is unavailable and
+<code>p.value.bounds</code> reports sensitivity to their unknown outcomes. Boundary
+replicates remain flagged, not discarded. These tools still require
+application-specific calibration; bootstrap does not fix an unidentified
+generating model.</p>
+<p><code>residuals(fit, type=&quot;quantile&quot;)</code> computes randomized probability-integral-
+transform residuals for discrete responses and ordinary fitted-CDF residuals
+for Gaussian/Gamma responses. <code>simulate(fit, nsim=...)</code> generates conditional
+response replicates while holding fitted latent modes fixed.
+<code>simulate(fit, re.form=&quot;population&quot;)</code> draws new Gaussian random effects from
+the fitted covariance model using sparse relationship-precision factors before
+sampling each response. The estimated workspace is guarded by <code>maxMemoryMB</code>,
+which defaults to <code>execution$denseMemoryMB</code>, and the returned simulation
+matrix is included in that budget. Simulations do not include
+parameter-estimation uncertainty. These checks do not establish population-
+level predictive calibration or by themselves test residual dependence.</p>
+<p>The fit stores <code>obsInfo</code> so retained rows can be traced to the original data.
+Training factor levels, contrast coding and transformed terms are retained
+for new-data predictions. The default <code>re.form=NULL</code> includes fitted
+conditional random-effect modes when predicting for known levels. Conditional
+predictions for unseen levels fail with the variable and level named; use
+<code>re.form=NA</code> to set their random effects to zero. On a nonlinear link this
+zero-random-effect response mean is <strong>not</strong> the population mean integrated
+over random effects. <code>re.form=&quot;population&quot;, type=&quot;response&quot;</code> integrates over
+the fitted Gaussian latent distribution, reusing covariance descriptors and
+supplied relationship precision. Structured effects and random slopes contribute
+through their actual prediction loadings, not an intercept-only shortcut.
+For conditional known-level or zero-random-effect predictions,
+<code>se.fit=TRUE</code> returns standard errors and <code>cov.fit=TRUE</code> additionally returns
+the full covariance, subject to the configured dense-workspace budget.
+Response-scale standard errors use the delta method. They condition on fitted
+covariance and family parameters; population-marginal prediction uncertainty
+is propagated through fixed-effect, covariance and family-parameter curvature.
+Nominal means use each observation’s joint logit covariance, including
+cross-category correlations, with at most three non-reference logits. The
+24- and 32-node tensor rules must agree within <code>1e-6</code> absolute probability;
+this is an accuracy diagnostic, not a guaranteed integration error bound.
+Aggregation and PEV-based prediction uncertainty flags
+are rejected; explicit <code>PEV=FALSE</code> and <code>VarU=FALSE</code> are accepted.
+Working residuals are <code>(y - mu) / family$mu.eta(eta)</code>, not the working
+response.</p>
+<h2 id="correlated-hidden-processes-time-space-and-shared-responses">Correlated hidden processes: time, space and shared responses</h2>
+<p>Repeated counts or disease observations can remain connected because an
+underlying condition changes gradually over time or space. Model that
+condition as a structured <strong>random effect</strong>, not as a discrete residual
+covariance. No new family or solver option is needed:</p>
+<pre><code class="language-r">laplace_control &lt;- mmes_control(
+  diagnostics = list(verbose = FALSE, dateWarning = FALSE))
+
+# Each plant has its own temporally correlated hidden process.
+# Use a factor with explicitly ordered, equally spaced time levels.
+dat$week &lt;- factor(dat$week, levels = sort(unique(dat$week)))
+temporal &lt;- mmes(count ~ treatment,
+  random = ~ vsm(ar1m(week), ism(plant)),
+  data = dat, family = poisson(), method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control)
+
+# Independent fields, with a separable hidden spatial process in each field.
+spatial &lt;- mmes(diseased ~ treatment,
+  random = ~ vsm(ar1m(row), ar1m(column), ism(field)),
+  data = plots, family = binomial(), method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control)
+
+# In long data, this one process is shared across response types.
+shared &lt;- mmes(y ~ trait + trait:treatment - 1,
+  random = ~ vsm(ar1m(week), ism(plant)),
+  data = long,
+  family = familym(&quot;trait&quot;, count = poisson(), diseased = binomial()),
+  method=mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;), control=laplace_control)
+
+# These are different scientific targets:
+predict(temporal, newdata = visits, type = &quot;response&quot;) # fitted plant process
+predict(temporal, newdata = visits, re.form = NA, type = &quot;response&quot;) # process set to zero
+predict(temporal, newdata = visits, re.form = &quot;population&quot;,
+  type = &quot;response&quot;, se.fit = TRUE, cov.fit = TRUE) # average over fitted process law
+postPEV(temporal) # uncertainty about fitted latent coefficients, post-fit only
+</code></pre>
+<p>In the temporal recipe, nearby weeks are linked <em>within</em> a plant; different
+plants are independent unless a relationship matrix is supplied. In the
+spatial recipe, row and column covariance shapes are multiplied. In the
+shared-response recipe, one latent coefficient affects each trait’s link
+predictor. It is not automatically a separate process for each trait. Use
+explicit trait or <code>.familyCoordinate</code> covariance terms when distinct,
+correlated processes are intended.</p>
+<h3 id="ordering-missing-observations-and-new-visits">Ordering, missing observations and new visits</h3>
+<p><code>ar1m()</code> uses the <strong>order of factor levels</strong>, not elapsed numeric distances.
+Use it for equally spaced time/grid positions; do not code weeks 1, 2 and 8
+as three consecutive positions if the intended model uses elapsed weeks.
+Declare the intended ordered coordinate basis when fitting and inspect the
+prepared random design. Unused factor levels alone do not add coordinates:
+the constructors drop levels with no records. A supplied relationship matrix
+can explicitly add unobserved individuals to the latent basis; include those
+individuals in the grouping factor’s declared levels as well to make them
+available to conditional prediction. Repeated observations identify a process separately
+from the family variance more reliably than one binary observation per
+latent coefficient.</p>
+<p>Missing responses do not turn a latent process into independent effects:
+its covariance still connects retained observations and represented latent
+coordinates. Conditional prediction can use a represented plant/time
+combination with no response, borrowing information through the fitted
+process. It cannot invent a new covariance coordinate absent from the fitted
+basis. New independent groups can be integrated for population means when
+their random terms have identity relationship precision; unrelated terms may
+still use nonidentity relationship matrices. New time/site coordinates or unknown
+relationship levels are rejected rather than silently replaced by an old
+location. This interface is not an automatic continuous-space interpolator or
+an arbitrary out-of-basis forecasting API.</p>
+<h3 id="interpretation-and-practical-checks">Interpretation and practical checks</h3>
+<ul>
+<li>Dependence belongs to the hidden <strong>link-scale process</strong>. Discrete responses
+remain conditionally independent given it. This is not a discrete <code>rcov</code>.</li>
+<li>Population prediction averages over the <em>prior</em> fitted process law, even at
+observed plants; it does not condition that process on their responses.</li>
+<li>Use <code>vcc</code> and the existing descriptor controls for random covariance
+parameters. The Gaussian residual-block implementation is separate.</li>
+<li>Avoid redundant intercepts, processes whose correlation approaches one, and
+overdispersion terms that compete with the same latent variance. Check
+<code>convergence</code>, boundary diagnostics and post-fit SE availability.</li>
+<li>Population simulation draws the whole correlated process jointly.
+Pointwise population means need only marginal predictor variances (or a
+nominal observation’s logit covariance), but uncertainty across predictions
+also reflects their shared estimated parameters.</li>
+<li>Latent covariance prediction uses bounded dense solve panels and sparse
+relationship-precision factors, under <code>execution$denseMemoryMB</code>. It does
+not construct a dense covariance for all observations. Sparse factor fill
+is not covered by a strict total-memory guarantee.</li>
+</ul>
 <h1 id="how-the-fit-works">How the fit works</h1>
 <h2 id="pql-and-irls">PQL and IRLS</h2>
 <p>Sommer uses penalized quasi-likelihood (PQL). At outer iteration \(t\), it
@@ -191,12 +1040,13 @@ z_i^{(t)} = \eta_i^{(t)} +
 \qquad
 D_{ii}^{(t)} = \frac{\left(h_i^{(t)}\right)^2}{V_i^{(t)}}.
 $$</p>
-<p>Sommer then calls its existing weighted Gaussian Henderson/AI-REML solver on
+<p>Sommer then calls its existing weighted Gaussian Henderson or direct solver on
 \(z^{(t)}\). This updates fixed effects, BLUPs, and covariance parameters; the
 new predictor is \(\eta^{(t+1)} = o + X\hat\beta + Z\hat u\). The outer loop
-stops when the deviance change is sufficiently small.</p>
-<p>This approach deliberately reuses <code>ai_mme_sp2()</code> as the weighted Gaussian
-inner optimizer. It does not maximize an exact marginal GLMM likelihood.
+stops when the deviance change is sufficiently small. Direct PQL additionally
+requires the final inner covariance fit to have certified convergence.</p>
+<p>This approach deliberately reuses <code>ai_mme_sp2()</code> or <code>ai_reml_direct_sp2()</code> as
+the weighted Gaussian inner optimizer. It does not maximize an exact marginal GLMM likelihood.
 PQL is practical for structured and large random-effect models, but can be
 biased for binary or sparse count responses, particularly with large
 random-effect variances. Treat standard errors and variance components as
@@ -339,11 +1189,12 @@ fit_poisson$pqlMonitor
 fit_poisson$pqlConverged
 fit_poisson$family
 </code></pre>
-<p>Use <code>task$pql</code> to set outer PQL iterations and relative deviance tolerance.
+<p>Use <code>working</code> to set outer PQL iterations and relative deviance tolerance.
 Set <code>update$blendWeight = 0</code> to retain pure-AI covariance updates in PQL;
 positive EM-direction blending is not supported. <code>convergence$maxIters</code>,
-<code>convergence$likelihoodTol</code>, <code>proposal$stepWeight</code>, and <code>solve$method</code> control
-the Gaussian variance-component fit inside each outer iteration.</p>
+<code>convergence$likelihoodTol</code>, and <code>proposal$stepWeight</code> control
+the Gaussian variance-component fit inside each outer iteration. <code>solve$method</code>
+selects the Henderson backend only; leave it at its default for direct PQL.</p>
 <pre><code class="language-r">fit &lt;- mmes(y_poisson ~ x + offset(log(exposure)),
   random = ~ group,
   rcov = ~ units,
@@ -351,7 +1202,7 @@ the Gaussian variance-component fit inside each outer iteration.</p>
   family = poisson(),
   control = mmes_control(
     update = list(blendWeight = 0),
-    task = list(pql = list(maxit = 30, tol = 1e-6)),
+    working = list(maxit = 30, tol = 1e-6),
     convergence = list(maxIters = 20),
     solve = list(method = &quot;auto&quot;)
   ))
@@ -360,8 +1211,11 @@ the Gaussian variance-component fit inside each outer iteration.</p>
 <ul>
 <li>Begin with a simple random-intercept GLMM and inspect <code>pqlMonitor</code> before
 adding complex covariance structures.</li>
-<li>Check <code>pqlConverged</code>; reaching <code>task$pql$maxit</code> indicates that the outer
-PQL criterion was not met.</li>
+<li>Check <code>pqlConverged</code>; <code>FALSE</code> means the outer PQL criterion was not met within
+<code>working$maxit</code> iterations. Convergence on the last allowed iteration is
+still reported as converged. For direct PQL, a failed final inner fit also
+prevents convergence; inspect <code>pqlMonitor[,&quot;innerConverged&quot;]</code> and
+<code>engineDiagnostics$direct</code> for the working-model stop reason.</li>
 <li>Keep binomial responses away from complete separation where possible; very
 small derivatives can create unstable IRLS weights.</li>
 <li>For binary outcomes with few observations per random-effect level or large

@@ -583,6 +583,203 @@ version 4.4.81 (2026-09-30)
    large data is several times faster and uses far less memory.
 
 ########################
+version 4.5.13 (in development)
+########################
+
+ + Added post-fit nominal unsigned deviance residuals for model checking,
+   using stable conditional log probabilities without clipping tail losses.
+   Existing category-wise response/Pearson residuals are unchanged; working
+   and quantile residuals remain explicitly unsupported. These descriptive
+   diagnostics do not provide calibrated tests or require additional fits.
+ + Added bounded nominal predict(re.form="population") category means using
+   deterministic Gaussian quadrature for shared/correlated category-specific
+   unit random intercepts with identity relationships, including new groups.
+   Up to four categories are supported; memory and 24/32-rule agreement are
+   checked explicitly. Population SEs and averaged logits remain unsupported.
+   Independent integration checks do not establish statistical calibration.
+ + Added opt-in nominal predict(se.fit=TRUE, uncertainty="full") using
+   marginal parameter covariance, covariance-coordinate mode movement and
+   conditional random-mode posterior covariance. Existing default prediction
+   SEs are unchanged. Computations are post-fit with curvature/memory guards;
+   deterministic delta-method checks do not establish statistical coverage.
+ + Stabilized nominal unstructured covariance precision scores using
+   triangular-factor derivatives and exact factor log-determinant derivatives,
+   avoiding cancellation near singularity. The seed-840001 regression checks
+   a small final score and agreement with independent finite differences.
+   At its ill-conditioned optimum, platform roundoff can produce nlminb's
+   "false convergence (8)"; the regression verifies the warning and diagnostic
+   status in that case without relabeling the fit as converged.
+   Added nominal optimizer/score, covariance-conditioning, saturation and
+   uncertainty-status diagnostics with actionable summary messages. No new
+   dependencies, fitting-time Hessians/PEV or Gaussian/scalar-route changes.
+ + Fixed nominal preparation tests to leave optional runtime BLAS thread
+   control disabled, so they also run without a supported BLAS controller.
+ + Imported stats::residuals for mixed-family Laplace residual dispatch,
+   resolving the undefined-function R CMD check NOTE.
+ + Started the ordered categorical milestone with internal fixed-cutpoint
+   cumulative-logit/probit likelihoods and analytic predictor derivatives
+   through fourth order. Added binary-limit, probability, tail, narrow-
+   interval and full marginal-gradient checks. Public ordinal fitting remains
+   unavailable pending public fit integration and category-aware outputs;
+   the staged constructor now errors on placeholder GLM calculations.
+   No Gaussian solver paths, dependencies or fit-time uncertainty changed.
+ + Added internal joint ordinal cutpoint estimation with first-location and
+   log-positive-gap coordinates, analytic full Laplace scores, once-per-context
+   fixed-design location-identification checks and absent-category guards.
+   Public ordinal fitting remains disabled until its downstream interfaces
+   and post-fit uncertainty are connected.
+ + Added internal single-family ordinal response/control preparation using
+   the shared observation map and covariance-design preparation. Preserves
+   ordered category labels, validates contiguous integer codes, initializes
+   cutpoints from retained counts and removes only the intercept design column
+   when cutpoints are estimated. Fixed cutpoints keep their intercept and can
+   retain absent ordered-factor levels. Public fitting remains gated.
+ + Fixed native GLMM mode-Hessian row scaling when a curvature weight is
+   exactly zero. Sparse diagonal multiplication replaces in-place sparse
+   iterator mutation, which could invalidate the iterator and raise an
+   out-of-bounds exception. Tested on saturated ordinal and binomial rows.
+  + Enabled complete experimental single-family ordinal logit/probit native
+   Laplace fits: labelled fitted/predicted category probabilities, explicit
+   latent/expected-code outputs, ordered-factor simulation, category-aware
+   residuals, likelihood comparisons and bootstrap refits. Added post-fit
+   natural-cutpoint SEs and full joint-parameter/mode prediction uncertainty
+   and PEV, with no numerical Hessian or PEV during fitting. Population
+   probabilities use normal convolution (probit) or existing Gaussian
+   quadrature (logit). Public-interface tests include independent likelihood,
+   integration and delta-method references. Ordinal PQL and familym remain
+   unsupported; broader statistical coverage calibration is still pending.
+  + Completed external targeted ordinal calibration: 3,000 paired datasets,
+   6,900 total fits across both links and regular/sparse/short-cluster/
+   weak-variance designs. All 1,200 regular fits converged and recovery gates
+   passed, but 18/712 registered gates failed, principally probability
+   coverage/RMSE; the full inference envelope is not qualified. Sparse
+   absent-category rejection and weak-variance uncertainty failures remain
+   explicit. Independent scalar-Laplace checks localized one comparison
+   failure to external reference precision, without relaxing its gate.
+   Package fitting, dependencies and Gaussian solver policies are unchanged.
+  + Completed a fresh 1,200-dataset ordinal probability-interval study:
+   Wald/logit/probit/arcsine delta methods failed 8/3/4/5 of 96 registered
+   pointwise cell gates respectively. No method qualified across the full
+   envelope; existing SEs and public API remain unchanged. Genuine
+   refit-bootstrap interval calibration is still pending.
+  + Started the nominal multinomial expansion with an internal zero-reference
+   softmax likelihood, joint observation-block score/curvature, and directional
+   third/fourth-order derivative contractions. It is not a set of independent
+   binomial rows; public nominal fitting remains gated pending block Laplace
+   mode/score integration and complete downstream interfaces. No dependencies
+   or Gaussian/scalar-family fitting paths changed.
+  + Integrated internal multinomial conditional modes with full category-block
+   random-effect Hessians, fixed supplied random precision and normalized-prior
+   Laplace likelihoods. Persistent CHOLMOD symbolic reuse retains structural
+   zeros through saturation; input/workspace guards and explicit numerical
+   failure diagnostics are included. Marginal parameter scores and public
+   nominal fit/output assembly remain gated. No fitting-time uncertainty,
+   additional package dependencies or Gaussian solver-policy changes.
+  + Added analytic internal multinomial marginal Laplace scores for fixed
+   predictor and random-precision parameters, including mode movement and
+   both prior/Hessian log determinants. Sparse adjoint and bounded panel
+   solves avoid full inverses, mode Jacobians and fitting-time uncertainty.
+   Proposed precision matrices reuse symbolic factors when possible; invalid
+   derivatives, insufficient workspace and numerical failures remain explicit.
+   Public nominal response/design preparation and complete fit/output
+   assembly remain gated; dependencies and existing solver routes are unchanged.
+  + Added internal nominal response/reference preparation with preserved
+   labels, category-major row maps, category-specific fixed coefficients and
+   shared/category-specific random designs via existing covariance formulas.
+   The nominal objective now consumes existing covariance descriptors and
+   optimizer-coordinate derivatives, including fixed flags and relationship
+   precision, through the current modular controls. Repeated objective/score
+   calls reuse successful modes; derivative matrices remain term-local.
+   Public fitting and downstream output assembly remain gated. The theory
+   guide explains reference categories, softmax and covariance choices in
+   beginner-friendly terms. No dependencies, fitting-time uncertainty or
+   Gaussian/scalar solver-policy changes.
+  + Completed public nominal multinomial Laplace fit assembly with reference-
+   coded category probabilities, category-specific fixed effects, shared or
+   category-specific random effects, likelihood/AIC/BIC, and nested fixed-
+   effect comparisons. Added conditional/zero-random prediction, probability-
+   scale prediction standard errors, factor-preserving conditional/population
+   simulation, response/Pearson residuals, summary/vcov, post-fit PEV and
+   nominal-specific population parametric bootstrap refits. Population-
+   marginal prediction and deviance/working/quantile residuals remain
+   explicitly unsupported. Uncertainty is post-fit only; no package
+   dependency or Gaussian/scalar solver path changed.
+
+ + New boot_mmes() performs post-fit population parametric bootstrap for
+   native Laplace fits, including nested count-fixed-effect comparisons.
+   Refits use native first derivatives without Hessians or PEV. Failed
+   replicates, boundary flags and warnings remain explicit; incomplete tests
+   return failure-sensitivity p-value bounds rather than silently dropping
+   failures. Percentile intervals are descriptive on optimizer coordinates.
+   Population simulation no longer populates the fitted relationship
+   matrices' factor caches by reference.
+ + BUG FIX explicitly import stats::simulate so the Laplace simulation method
+   registers when the namespace is loaded without stats attached. Exclude
+   configure-generated src/Makevars from source archives on all platforms;
+   Unix configuration and Windows Makevars.win remain unchanged.
+ + Added an opt-in zero-inflated Poisson family for native Laplace ML, with
+   an estimated or fixed intercept-only structural-zero probability. The
+   Poisson and zero components share no predictor coefficients.
+   zipoisson(zero=~covariates) adds a separate fixed-effects logit predictor,
+   including offsets, trait-aware missingness, new-data coding, simulation,
+   residuals and joint post-fit uncertainty. Default zero=~1 preserves the
+   scalar interface. Zero random effects, zero-inflated NB2, hurdle models
+   and PQL support remain out of scope.
+ + Expanded native Laplace families to grouped binomial logit/probit/cloglog,
+   Poisson log, native nbinom2() log, Gaussian identity and Gamma log.
+   Long-format familym() combines them through shared random effects with
+   conditionally independent observations; an optional trials-column
+   interface handles mixed grouped responses. NB2 shape and Gaussian/Gamma
+   dispersion are estimated per trait by default, with starting/fixed
+   values in task$glmm$familyParameters. Full native predictor/nuisance
+   derivatives, fitted-family residuals/prediction, parameter counting and
+   valid-curvature delta-method uncertainty are connected. Native Laplace
+   inference now exposes guarded fixed-effect covariance, natural-scale
+   covariance-parameter standard errors, Wald tests and restricted nested
+   fixed-effect likelihood comparisons. Variance-component LRTs are refused.
+   Conditional prediction for known random-effect levels, zero-random-effect
+   prediction, and a restricted random-intercept population mean are available.
+   Family-aware conditional response simulation, population random-effect
+   simulation with a dense-memory guard, and randomized quantile residuals are
+   available; simulation does not include parameter-estimation uncertainty.
+   Existing PQL and both Gaussian C++ objectives remain unchanged.
+ + Added an opt-in native ML Laplace GLMM likelihood/mode module. It consumes
+   sommer-prepared designs and CovarianceFactor random covariance/relationship
+   precision structures; the Gaussian ai_mme_sp2() and ai_reml_direct_sp2()
+   objectives are unchanged. Initial family support is binomial(logit) and
+   Poisson(log), with structured residual covariance and grouped-binomial
+   trials not yet supported. PQL convergence is recorded explicitly, including
+   convergence on the final allowed outer iteration.
+ + Modularized native Laplace fitting with actual-family preparation-only
+   setup, reusable family/precision modules, invariant relationship and
+   descriptor caches, and reusable CHOLMOD symbolic analysis. nlminb uses
+   native full Laplace first scores including mode/determinant dependence;
+   the uncertainty Hessian remains numerical. execution$denseMemoryMB now
+   controls bounded dense derivative solve panels on the Laplace route. Panels
+   avoid complete inverse matrices; sparse Kronecker blocks are still
+   assembled. Fit diagnostics expose scores and native work counters.
+ + Hardened native Laplace preparation and inference: fitted contrasts,
+   transformed prediction terms, factor levels and missing-data policies are
+   preserved. Native count/precision validation and mode failure reasons are
+   explicit. Removed blanket covariance-coordinate bounds and path-dependent
+   outer mode caching. Invalid curvature, non-convergence and near-boundary
+   fits no longer yield success-shaped standard errors. Unused Gaussian
+   controls and unsupported prediction requests are rejected; working
+   residuals now use the conditional link derivative correctly.
+ + Deferred all native Laplace optimizer-Hessian uncertainty and coefficient
+   PEV calculations until post-fit requests. Laplace now requires
+   output$inverse=0; postPEV(), vcov(), summary() and covparams_mmes_se()
+   perform their work after fitting. Added conditional, zero-random-effect
+   and restricted population-mean prediction standard errors/full covariance,
+   with memory guards from output$panelSize and execution$denseMemoryMB.
+   Population random-effect simulation now samples through sparse
+   relationship-precision factors, and defaults its memory budget to
+   execution$denseMemoryMB. Exact Gaussian marginal-GLS uncertainty and
+   seeded known-covariance interval/predictive calibration regressions cover
+   the post-fit methods. No package dependencies or Gaussian objective
+   changes were introduced.
+
+########################
 version 4.4.90 (2026-10-13)
 ########################
 
@@ -890,7 +1087,7 @@ version 4.4.90 (2026-10-13)
    form relationship-marker products by block, reuse retained precision and
    preserve sparse supplied inverses.
  + Native covariance reporting now propagates cross-term uncertainty jointly;
-   vpredict uses the full native covariance matrix. Unavailable uncertainty
+   vcDelta uses the full native covariance matrix. Unavailable uncertainty
    does not contaminate independent native quantities.
  + Reduced allocations in covariance-matrix SEs, leverage diagonals, spatial
    splines and APY assembly; reused covariance-factor compilation, shared
@@ -963,6 +1160,281 @@ version 4.4.90 (2026-10-13)
    from accepting numerically unreliable likelihood improvements.
    Conditional AI admits dense derivative/curvature workspace through the
    existing memory policy; ordinary AI and conditional EM defaults are unchanged.
+
+ + Native Laplace ML familym() now combines ordinal, nominal and scalar
+   response traits using observation-level categorical likelihood blocks.
+   Mixed fitted/prediction outputs are trait-named vectors and labelled
+   probability matrices. Random formulas remain explicit: .familyCoordinate
+   requests category-specific effects; shared effects are not silently
+   expanded into independent coefficients. Mixed prediction uncertainty,
+   residuals, simulation, summary/vcov, postPEV, nested comparisons and
+   boot_mmes are supported, with all uncertainty deferred until post-fit.
+   Mixed nominal outer scores centrally difference the native block Laplace
+   objective; scalar/ordinal-only scores and Gaussian/PQL routes are unchanged.
+
+ + Fixed observation-space direct PQL fitting by retaining its sparse [X Z]
+   predictor design without invoking Henderson fitting. Added direct/Henderson
+   and independent GLM/working-model regression checks for families and links,
+   grouped trials, offsets, filtering, structured covariance, W/weights, vcc,
+   ML/REML, warm starts, NB shape estimation, summaries, Wald tests and PEV.
+   Direct PQL now requires both inner and outer convergence; failed certification
+   warns and remains visible in convergence, pqlConverged and pqlMonitor.
+   Direct-engine post-fit support is completed in the following entry.
+
+ + Enabled predict() and postPEV() for direct Gaussian and direct PQL fits.
+   Post-fit observation-space covariance includes fixed/random and cross-term
+   error covariance, structured and reduced-rank priors, working residual
+   weights and public rank-reduced coefficient maps, without Henderson fitting
+   or coefficient assembly. Diagonal PEV uses bounded panels; full covariance
+   and prediction workspace honor the existing memory budget. Gaussian VarU
+   and postVarU() use the same operator. Prepared sparse inputs are serializable;
+   native factors stay operation-local. PQL inference remains a conditional
+   link-scale working-model approximation, with VarU restricted to Gaussian fits.
+
+ + Enabled random covariance vcc equalities and ratios for all native Laplace
+   scalar, ordinal, nominal and mixed familym likelihood routes. A shared
+   reduced-coordinate adapter expands proposals and pulls back native scores;
+   likelihood kernels and Gaussian/PQL solver dispatch remain separate.
+   Laplace setup now exposes its random-only vcParams without fitting.
+   Parameter counts use independent coordinates. Post-fit covariance SE,
+   prediction uncertainty, PEV, serialization and bootstrap refits preserve
+   the same map; no fit-time Hessian or PEV is introduced. Family parameters
+   and residual scales are excluded. Nested fixed-effect comparisons require
+   identical covariance constraints. Malformed constraints, incompatible
+   bounded correlations and inconsistent fixed anchors fail explicitly.
+
+ + Enabled structured Gaussian observation-residual blocks for native Laplace
+   ML, including Gaussian traits alongside scalar, ordinal and nominal familym
+   responses. Gaussian subsets reuse the direct residual covariance assembler,
+   including sectioned structures, compatible W and independent-block metadata.
+   Residual descriptors own Gaussian scales and appear in setup and covariance
+   reporting; vcc remains random-only. Full observation curvature and analytic
+   residual scores feed the existing modular mode solver. All-Gaussian fits
+   recover exact Gaussian ML. SE, prediction uncertainty and PEV remain post-fit;
+   simulation, bootstrap, nested comparisons and residual diagnostics preserve
+   the fitted covariance. Dense Gaussian-subset and derivative workspaces obey
+   execution$denseMemoryMB. Discrete/Gaussian-discrete residual correlations and
+   direct Laplace fitting remain unsupported.
+
+ + Formalized correlated Gaussian latent processes for non-Gaussian families
+   using existing random covariance descriptors and relationship precision,
+   with temporal/spatial/shared-response recipes and explicit basis semantics.
+   Population prediction now uses actual predictor variances or joint nominal
+   logit covariance, supporting structured processes, slopes and nonidentity
+   relationships instead of independent-intercept restrictions. Bounded solve
+   panels avoid dense observation covariance. Nominal/mixed population SE and
+   covariance propagate all estimated outer parameters strictly post-fit.
+   Fixed a mixed nominal row/category ordering error in population integration
+   and preserved expanded prediction relationship metadata for scalar SEs.
+   New independent groups require identity precision; out-of-basis covariance
+   coordinates fail explicitly. Nominal integration retains the four-category,
+   memory and deterministic quadrature-accuracy gates.
+
+ + Added interchangeable C++ random-effect and observation-space Laplace
+   algebra, selected through task$glmm$backend (auto/random/observation).
+   The shared mode/gradient interface preserves the same likelihood,
+   determinant correction, covariance descriptors and full signed/block
+   curvature; it does not call the Gaussian AI optimizer. The observation
+   route uses sparse prior solves, bounded covariance panels and a dense
+   predictor-space root/factor instead of assembling the random Hessian.
+   Auto selection considers dimensions, structural coupling and memory,
+   with explicit diagnostics and no silent numerical fallback. All scalar,
+   ordinal, nominal and mixed paths, constraints, Gaussian residual blocks,
+   prediction, bootstrap and saved fits preserve their statistical targets.
+   SE/PEV remain strictly post-fit through operation-local mode/Schur solves.
+   Added dense-reference, finite-difference and public workflow regression
+   checks plus a reproducible one-thread benchmark script. Gaussian/PQL
+   formulation and solver controls remain distinct from Laplace backend choice.
+
+ + Added safeguarded native Laplace mode warm starts and analytic mixed
+   nominal marginal gradients, with explicit numerical reference scores.
+   Exact Takahashi gradient contractions and independent mode-Hessian block
+   solves are modular opt-in random-backend paths; missing inverse entries
+   use exact panels. ZIP mode reuse is disabled automatically; explicit
+   reuse cold-verifies and retains the historical root. Public controls,
+   diagnostics, post-fit inference, prediction, bootstrap and serialization
+   preserve the choices. Warm reuse and analytic scores are defaults;
+   panel traces/global factorization remain defaults pending workload-specific
+   benefit. Added independent-reference tests and whole-fit CPU benchmarks.
+
+ + Added opt-in curvature$assembly="augmented-working" for Gaussian
+   deterministic Henderson AI. Prior-shifted coefficient-space working
+   directions reuse the joint coefficient factorization, without random
+   observation-space working variates or an explicit coefficient inverse.
+   The existing sensitivity assembly remains the default. Structured
+   residuals, weights, compression, reduced/tied directions, recovery,
+   profiling and final uncertainty retain existing contracts; unsupported
+   latent/conditional, non-Gaussian and iterative requests fail explicitly.
+   Added independent border identities, same-point and end-to-end parity,
+   workspace diagnostics and four-engine comparative benchmarks.
+
+ + Faster reduced-rank (rrm) AI with grid residuals such as
+   dsumm(vsm(ar1m(), ar1m(), ism(units))): residual block contractions use
+   only the block's active coefficient columns and the selected inverse
+   (exact solves on those columns otherwise), residual derivative traces
+   reuse the grid derivative action, and the design transpose is formed
+   once. Results are unchanged; a 9-environment AR1xAR1 trial fit ran
+   about 2.6x faster.
+
+ + Sparse grid residuals. Complete grid residual blocks whose factors have
+   banded precisions (AR1, low-lag modified Cholesky) now enter C with a
+   sparse banded pattern built from structural triplets, so the symbolic
+   factorization is analysed once per fit (CsymbolicAnalyses = 1) and
+   residual score traces use only selected-inverse entries inside C's
+   pattern. Controlled by representation$sparseFactors; diagnostics
+   gridSparseBlocks, gridSparseBlockUses and gridBandFallbacks.
+ + New representation$gridAugment = "auto"/"off"/"force" (option
+   sommer.mme.gridAugment). Like ASReml, missing cells of grid residual
+   blocks (e.g. dsumm(vsm(ar1m(range), ar1m(row), ism(units)), by=trial))
+   are added as pseudo-observations with one dummy fixed effect each so the
+   residual blocks are complete and sparse. Exact for REML: llik, variance
+   components, b, u, Ci, fitted values, AIC/BIC and predictions match the
+   unaugmented fit; dummies are removed from the returned object and
+   engineDiagnostics$gridAugmentation reports them. EM moments exclude the
+   pseudo-observations, the cholmod inverse cache keeps only real fixed
+   effects in its dense border, and reduced-rank AI takes residual traces
+   directly from selected-inverse entries (directResidualTraces) instead of
+   dense per-block contractions. A 9-environment AR1xAR1 dsumm() trial fit
+   went from 6.5 s to 2.1 s (cholmod) and 17.7 s to 8.2 s (ldlt); with an
+   rrm() GxE term from 16.3 s to 7.5 s, with identical estimates.
+ + Spatial vignette: new section on computational efficiency of spatial
+   residuals and on the alternative AR1xAR1 random field plus nugget model.
+ + CHOLMOD trace preparation now prefers the sparse selected inverse on
+   augmented residual grids, avoiding redundant dense random inverse-block
+   caches for fam() models at any supported rank. Memory admission and exact
+   general-cache/solve fallbacks are preserved. On a 9-environment AR1xAR1
+   trial model, four iterations of FA2/FA3 fell from about 26 seconds to
+   3-4 seconds with identical likelihoods, estimates, scores and AI matrices.
+   Added rank-1/2/3 dense-Gu FA/grid parity and inference regression tests.
+
+ + A.mat() now accepts explicit ploidy with allele dosages from zero to
+   ploidy and uses the additive scale ploidy*sum(p*(1-p)). The default
+   retains diploid -1/0/1 coding; ploidy is not inferred from incomplete
+   dosage classes. Mean imputation retains the original dosage scale.
+   meffects_mmes() shares the same ploidy-aware transform for marker
+   effects and their standard errors.
+
+ + A.mat(shrink=TRUE) now computes deterministic Endelman-Jannink (2012)
+   covariance shrinkage in C++, with the same EJ estimator as rrBLUP for
+   matched retained and imputed markers. Supports legacy diploid coding
+   and explicit polyploid dosages, preserves mean diagonal scaling, and
+   reports intensity in the matrix's "shrinkage" attribute. Defaults and
+   the existing imputed-result structure remain unchanged. Regression
+   shrinkage and EM imputation are not included.
+
+ + A.mat(method="ASV") now implements the average semivariance
+   normalization of Feldmann et al. (2023), equation (2), in C++.
+   Centered marker crossproducts are divided by trace/(n-1), giving
+   unit average pairwise semivariance. Diploid and polyploid inputs
+   retain the existing filters and mean imputation. VanRaden remains
+   the default; ASV rejects shrink=TRUE and does not regularize the
+   matrix. meffects_mmes(method="ASV") uses the corresponding marker
+   transform for effect and standard-error recovery.
+
+ + D.mat() and E.mat() now accept explicit ploidy and allele dosages
+   from zero to ploidy. Native kernels use orthogonal digenic dominance
+   under binomial dosage equilibrium, with variance normalization
+   2*ploidy*(ploidy-1)*sum((p*q)^2). All three Hadamard epistasis
+   types support polyploids. Defaults and both diploid methods remain
+   unchanged; nishio=FALSE is rejected for polyploid dominance rather
+   than applying an unspecified Su extension. H.mat() already accepts
+   polyploid additive relationships without a ploidy argument; its
+   documentation now explains inheritance and scale requirements.
+
+ + Experimental traditional nonlinear Gaussian mixed models now accept
+   nonlinear=nonlinear_curve("x", "exponential"), "logistic" or "saturation".
+   Native curve derivatives and exact Gaussian integration jointly estimate
+   fixed mean, additive random covariance and residual variance parameters.
+   Numerical choices use task$nonlinear in mmes_control(); point prediction,
+   named natural-scale coefficients and serialization are supported.
+   Initial scope is univariate Gaussian ML, Henderson, native analytic
+   covariance descriptors and homogeneous independent residuals. Layers,
+   backpropagation are not included.
+   PEV and all uncertainty remain post-fit; nonlinear post-fit inference
+   and model-comparison methods are explicitly unavailable in this slice.
+
+ + Traditional nonlinear curves now support one Gaussian random curve
+   parameter with optional independent ordinary additive effects.
+   Positive parameters use log deviations; midpoint uses identity deviations.
+   Dedicated exact-Hessian safeguarded modes and complete analytic Laplace
+   scores include mode motion and third curve derivatives.
+   task$nonlinear$mode and population controls govern deterministic starts
+   and checked population quadrature. Conditional, zero-deviation and
+   prior-population point means are distinct; group parameters are retained.
+   Native covariance descriptors and known relationship precision are reused.
+   Multiple random parameters, zero overall random variance and unseen
+   new-data groups are explicitly unsupported. PEV/uncertainty remain post-fit.
+
+ + Nonlinear Gaussian and Laplace fits now support pure reduced-rank rrm()
+   through normalized native loading maps and proper latent Gaussian priors.
+   Analytic loading scores include the changing design, mode and Hessian;
+   singular full covariance is never inverted or regularized with a ridge.
+   Full-coordinate random modes and group parameters are restored, with
+   latentRandomMode/randomCoordinates retained separately. Population means
+   use implied marginal prior variances, including reduced-rank covariance.
+   Dedicated nonlinear tests cover FA, diagonal, unstructured, serial,
+   compound-symmetry and representative Kronecker structures, with
+   constraints, fixed parameters and known relationships. No new controls
+   or fit-time uncertainty outputs are introduced.
+
+ + Traditional nonlinear mixed models now support all existing native
+   response families and links, including ordinal, nominal, zero-inflated
+   Poisson zero-regression and categorical/scalar familym() mixtures.
+   The curve is a shared link-predictor contribution, not a response-scale
+   mean or a separate parameter set per trait/category.
+   Modular family-aware Laplace modes use exact conditional Hessians and
+   complete analytic fixed/curve/covariance/nuisance scores, including
+   moving RR maps and block nominal curvature. Exact additive Gaussian ML
+   remains unchanged. Family choices reuse task$glmm$familyParameters;
+   other fitting choices use the existing nonlinear controls.
+   Link/response prediction, diagnostic residuals, serialized new-data
+   reconstruction, checked joint-prior population integration and
+   conditional/population response simulation are supported.
+   PEV and every uncertainty product remain separate post-fit processes;
+   structured Gaussian residuals and multiple random curve parameters
+   remain outside this phase.
+
+ + Traditional nonlinear inference is now available strictly post-fit through
+   post_nonlinear(), postPEV(), vcov(), confint() and prediction SE/intervals.
+   Checked differences of analytic marginal scores provide observed
+   parameter curvature; native conditional curvature and mode sensitivity
+   distinguish conditional covariance from empirical Bayes approximate PEV.
+   Natural-scale covariance, group-parameter SE and descriptor-report SE
+   include delta-method transformations and constrained/RR coordinates.
+   Scalar, categorical and mixed-family output shapes are preserved.
+   Population uncertainty differentiates joint-prior integration; scalar
+   future-response intervals include observation and prior variability.
+   Numerical choices use task$nonlinear$inference in mmes_control().
+   AIC/BIC count all free coordinates; regular nested ordinary fixed terms
+   support approximate likelihood-ratio comparisons. Explicit finite
+   working-coordinate nulls support fixed/curve Wald tests. Boundary tests,
+   weak curvature and unsupported linear inference formulas fail explicitly.
+   Fitting, point summaries and generative simulation remain inference-free.
+
+ + Traditional nonlinear qualification adds opt-in fitting phase timings and
+   profile_nonlinear() for separate inclusive curve, Jacobian, conditional
+   curvature, marginal objective/score and prediction measurements.
+   Execution plans report actual optimizer/gradient, iteration/evaluation
+   counts, starts, mode diagnostics, dimensions and memory admission policy.
+   Sparse-component factor-fill bounds reject oversized Hessian operations
+   before assembly without densifying conventional designs. Bounds remain
+   conservative for large connected relationship graphs.
+   A reproducible installed scaling benchmark and independent dense ML tests
+   qualify the traditional-curve envelope; no layers or backpropagation.
+   Validation uses numerical oracles and simulated truth without nlme or
+   lme4 dependencies, including Suggests and CI requirements.
+
+ + Traditional nonlinear curves now support multiple independent named random
+   parameter formulas and a separate joint=list(parameters=..., random=...)
+   covariance block. Existing random formulas and vsm() syntax are unchanged.
+   The internal .parameter axis uses native covariance descriptors, known
+   relationships, constraints and reduced-rank maps without replicating
+   responses. Exact conditional curvature and complete analytic Laplace
+   scores include every cross-parameter second/third derivative.
+   Joint prior prediction, simulation, serialization, profiling and explicit
+   post-fit group covariance/PEV retain the fitted coordinate basis.
+   vcov(type="group") exposes natural-scale post-fit group-parameter
+   covariance; uncertainty remains absent from fitting.
 
 ######################
 ## PENDINGS AND PRIORITIES

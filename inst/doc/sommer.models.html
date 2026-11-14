@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+<title>Model specification in sommer</title>
+<style type="text/css">
+/**
+ * Prism.s theme ported from highlight.js's xcode style
+ */
+pre code {
+  padding: 1em;
+}
+.token.comment {
+  color: #007400;
+}
+.token.punctuation {
+  color: #999;
+}
+.token.tag,
+.token.selector {
+  color: #aa0d91;
+}
+.token.boolean,
+.token.number,
+.token.constant,
+.token.symbol {
+  color: #1c00cf;
+}
+.token.property,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin {
+  color: #c41a16;
+}
+.token.inserted {
+  background-color: #ccffd8;
+}
+.token.deleted {
+  background-color: #ffebe9;
+}
+.token.operator,
+.token.entity,
+.token.url,
+.language-css .token.string,
+.style .token.string {
+  color: #9a6e3a;
+}
+.token.atrule,
+.token.attr-value,
+.token.keyword {
+  color: #836c28;
+}
+.token.function,
+.token.class-name {
+  color: #DD4A68;
+}
+.token.regex,
+.token.important,
+.token.variable {
+  color: #5c2699;
+}
+.token.important,
+.token.bold {
+  font-weight: bold;
+}
+.token.italic {
+  font-style: italic;
+}
+</style>
+<style type="text/css">
+body {
+  font-family: sans-serif;
+  max-width: 800px;
+  margin: auto;
+  padding: 1em;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+body, .footnotes, code { font-size: .9em; }
+li li { font-size: .95em; }
+*, *:before, *:after {
+  box-sizing: inherit;
+}
+pre, img { max-width: 100%; }
+pre, pre:hover {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+pre code {
+  display: block;
+  overflow-x: auto;
+}
+code { font-family: 'DejaVu Sans Mono', 'Droid Sans Mono', 'Lucida Console', Consolas, Monaco, monospace; }
+:not(pre) > code, code[class] { background-color: #F8F8F8; }
+code.language-undefined, pre > code:not([class]) {
+  background-color: inherit;
+  border: 1px solid #eee;
+}
+table {
+  margin: auto;
+  border-top: 1px solid #666;
+}
+table thead th { border-bottom: 1px solid #ddd; }
+th, td { padding: 5px; }
+thead, tfoot, tr:nth-child(even) { background: #eee; }
+blockquote {
+  color: #666;
+  margin: 0;
+  padding-left: 1em;
+  border-left: 0.5em solid #eee;
+}
+hr, .footnotes::before { border: 1px dashed #ddd; }
+.frontmatter { text-align: center; }
+#TOC .numbered li { list-style: none; }
+#TOC .numbered { padding-left: 0; }
+#TOC .numbered ul { padding-left: 1em; }
+table, .body h2 { border-bottom: 1px solid #666; }
+.body .appendix, .appendix ~ h2 { border-bottom-style: dashed; }
+.footnote-ref a::before { content: "["; }
+.footnote-ref a::after { content: "]"; }
+section.footnotes::before {
+  content: "";
+  display: block;
+  max-width: 20em;
+}
+
+@media print {
+  body {
+    font-size: 12pt;
+    max-width: 100%;
+  }
+  tr, img { page-break-inside: avoid; }
+}
+@media only screen and (min-width: 992px) {
+  pre { white-space: pre; }
+}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex/dist/katex.min.css">
+</head>
+<body>
+<div class="frontmatter">
+<div class="title"><h1>Model specification in sommer</h1></div>
+<div class="author"><h2>sommer development team</h2></div>
+<div class="date"><h3>2026-11-13</h3></div>
+</div>
+<div class="body">
+<h1 id="purpose">Purpose</h1>
+<p>This vignette explains the formula-based model specification interface.
+Model-fitting and prediction calls are illustrative and deliberately not
+evaluated: no fitted results or convergence claims are reported.
+Only data preparation and descriptive checks are executed.
+We compare six basic model classes on the same <code>DT_example</code> observation
+layout, changing one modeling decision at a time:</p>
+<ol>
+<li>Is the covariate effect linear in its unknown coefficients or nonlinear?</li>
+<li>Is the observation model Gaussian identity or a family with another link?</li>
+<li>Are genetic effects absent, additive in the predictor, or inside a nonlinear
+parameter?</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th align="left">Model</th>
+<th align="left">Predictor</th>
+<th align="left">Family</th>
+<th align="left">Random effects</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Linear</td>
+<td align="left">Ordinary formula</td>
+<td align="left">Gaussian identity</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Linear mixed</td>
+<td align="left">Ordinary formula</td>
+<td align="left">Gaussian identity</td>
+<td align="left">Additive</td>
+</tr>
+<tr>
+<td align="left">Generalized linear</td>
+<td align="left">Ordinary formula</td>
+<td align="left">Explicit response family/link</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Generalized linear mixed</td>
+<td align="left">Ordinary formula</td>
+<td align="left">Explicit response family/link</td>
+<td align="left">Additive</td>
+</tr>
+<tr>
+<td align="left">Nonlinear</td>
+<td align="left">Expression with declared parameters</td>
+<td align="left">Usually Gaussian; others allowed</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Nonlinear mixed</td>
+<td align="left">Expression with parameter models</td>
+<td align="left">Explicit response family/link</td>
+<td align="left">Additive and/or within parameters</td>
+</tr>
+<tr>
+<td align="left">There is an unavoidable distinction: **a model with a random genetic covariance</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr>
+<td align="left">is a mixed model**. The three fixed-only examples cannot also have random</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr>
+<td align="left">GxE effects with a relationship matrix. They provide the no-random-effect</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr>
+<td align="left">baseline; their mixed counterparts introduce the same diagonal GxE covariance.</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr>
+<td align="left">Treating <code>Name</code> and <code>Env:Name</code> as fixed effects would be another baseline, but</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+<tr>
+<td align="left">would not impose genetic covariance, shrinkage, or borrowing through relationships.</td>
+<td align="left"></td>
+<td align="left"></td>
+<td align="left"></td>
+</tr>
+</tbody>
+</table>
+<h1 id="1-one-dataset-and-one-genetic-covariance">1. One dataset and one genetic covariance</h1>
+<h2 id="data-preparation">Data preparation</h2>
+<p><code>DT_example</code> contains 185 observations on 41 potato lines in three environments
+in the installed example data. We retain <code>Yield</code>, <code>Weight</code>, <code>Env</code>, <code>Name</code>, and
+the original observation layout.</p>
+<p>For the linear-versus-nonlinear comparison, use centered <code>Weight</code> as a
+descriptive covariate <code>x</code>. It is another measured trait, not an experimentally
+assigned dose or a time axis. The association must not be interpreted as a
+causal response curve. In particular, do not use it as a predictor in an
+application if it is derived from the response or unavailable at prediction
+time. Its strong association with <code>Yield</code> makes these examples an interface
+illustration, not an independent validation of predictive performance.</p>
+<pre><code class="language-r">library(sommer)
+library(Matrix)
+data(DT_example, package=&quot;enhancer&quot;)
+DT &lt;- DT_example
+DT$Env &lt;- droplevels(factor(DT$Env))
+DT$Name &lt;- droplevels(factor(DT$Name))
+
+weight_center &lt;- mean(DT$Weight)
+DT$x &lt;- DT$Weight - weight_center
+
+yield_target &lt;- 12
+DT$HighYield &lt;- as.integer(DT$Yield &gt;= yield_target)
+
+data.frame(
+  observations=nrow(DT),
+  individuals=nlevels(DT$Name),
+  environments=nlevels(DT$Env),
+  yield_weight_correlation=cor(DT$Yield, DT$Weight)
+)
+#&gt;   observations individuals environments yield_weight_correlation
+#&gt; 1          185          41            3                0.9747398
+with(DT, table(Env, HighYield))
+#&gt;          HighYield
+#&gt; Env        0  1
+#&gt;   CA.2011  6 37
+#&gt;   CA.2012 51 26
+#&gt;   CA.2013 47 18
+</code></pre>
+<p><code>HighYield</code> is an illustrative binary endpoint: whether the observed yield
+reaches a prespecified target of 12. It is not a new independent measurement.
+The binomial examples model the probability of reaching that target, <strong>not</strong>
+the expected value of <code>Yield</code>. A real analysis would choose a scientifically
+meaningful target before examining results.</p>
+<p>No Poisson interpretation is inferred merely because <code>Yield</code> is integer-valued:
+an integer-valued quality or yield measurement is not automatically an event
+count. The design also has blocks; block effects are omitted here to isolate
+the interface comparison, not because they are necessarily negligible.</p>
+<h2 id="relationship-matrix-and-its-precision">Relationship matrix and its precision</h2>
+<p>Keep the existing sommer convention: <code>A</code> is the known relationship covariance
+shape and <code>Ai</code> is its precision, passed through <code>Gu</code>.</p>
+<pre><code class="language-r">A &lt;- A_example
+name_levels &lt;- levels(DT$Name)
+stopifnot(
+  !is.null(rownames(A)),
+  !is.null(colnames(A)),
+  all(name_levels %in% rownames(A)),
+  all(name_levels %in% colnames(A))
+)
+A &lt;- A[name_levels, name_levels, drop=FALSE]
+stopifnot(isSymmetric(A), all(is.finite(A)))
+invisible(chol(A))
+
+Ai &lt;- solve(A)
+Ai &lt;- as(as(as(Ai, &quot;dMatrix&quot;), &quot;generalMatrix&quot;), &quot;CsparseMatrix&quot;)
+attr(Ai, &quot;inverse&quot;) &lt;- TRUE
+
+data.frame(
+  min_diagonal=min(diag(A)),
+  max_diagonal=max(diag(A)),
+  max_absolute_off_diagonal=max(abs(A[row(A) != col(A)]))
+)
+#&gt;   min_diagonal max_diagonal max_absolute_off_diagonal
+#&gt; 1            1            1                         0
+</code></pre>
+<p><strong>In the installed example, <code>A_example</code> is an identity matrix.</strong> It illustrates
+the relationship-matrix interface, but does not demonstrate borrowing between
+related individuals. To demonstrate that behavior, replace <code>A</code> with a genuine
+positive-definite pedigree or genomic relationship matrix with matching <code>Name</code>
+labels, then rebuild <code>Ai</code>. We do not invent relationships for these potato lines
+or silently regularize a singular matrix.</p>
+<h2 id="the-diagonal-gxe-model-used-throughout">The diagonal GxE model used throughout</h2>
+<p>In each mixed example, the covariance declaration is:</p>
+<pre><code class="language-r">~ vsm(dsm(Env), ism(Name), Gu=Ai)
+</code></pre>
+<p>For an environment-major ordering, its statistical meaning is</p>
+<p>$$
+b \sim N(0,D\otimes A), \qquad
+D=\operatorname{diag}(\tau_1^2,\ldots,\tau_E^2).
+$$</p>
+<p>Equivalently,</p>
+<h1>$$
+\operatorname{Cov}(b_{eg},b_{e’g’})</h1>
+<p>\begin{cases} \tau_e^2 A_{gg'}, &amp; e=e',\\ 0, &amp; e\ne e'. \end{cases}
+$$</p>
+<p>Thus environments have different genetic variances and zero genetic
+cross-environment covariance. Within an environment, relationships among
+individuals follow <code>A</code>. sommer’s normalized <code>dsm()</code> shape and product-level
+<code>vsm()</code> scale together represent these environment-specific variances;
+<code>dsm()</code> alone is not a list of absolute variances.</p>
+<p>This is the diagonal multienvironment genetic model. We do <strong>not</strong> also add a
+shared <code>Name</code> main effect in the primary examples. Adding
+<code>vsm(ism(Name), Gu=Ai)</code> would contribute covariance across environments, so the
+total genetic covariance would no longer be diagonal across environments.</p>
+<h1 id="2-common-syntax">2. Common syntax</h1>
+<p>The interface separates these responsibilities:</p>
+<table>
+<thead>
+<tr>
+<th align="left">Component</th>
+<th align="left">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Main formula</td>
+<td align="left">The complete link-scale predictor, including nonlinear expressions</td>
+</tr>
+<tr>
+<td align="left"><code>parameters</code></td>
+<td align="left">Regression and random-effect models for named nonlinear parameters</td>
+</tr>
+<tr>
+<td align="left"><code>curves</code></td>
+<td align="left">Named parametric curves referenced by <code>curve_term()</code></td>
+</tr>
+<tr>
+<td align="left"><code>family</code>, <code>random</code>, <code>rcov</code></td>
+<td align="left">Observation distribution and covariance declarations</td>
+</tr>
+<tr>
+<td align="left"><code>method</code>, <code>control</code>, <code>start</code></td>
+<td align="left">Statistical fitting method, numerical settings, initialization</td>
+</tr>
+</tbody>
+</table>
+<p>Unless stated otherwise, every main formula below describes</p>
+<p>$$
+g(\mu_i)=\eta_i,\qquad \mu_i=E(Y_i\mid\text{random effects}).
+$$</p>
+<p>An identity link is still a link; it simply makes \(\eta_i=\mu_i\).
+Parameter links are separate: <code>parameter(link=&quot;log&quot;)</code> means that the
+parameter, not the response mean, is exponentiated from its working predictor.</p>
+<p>The public <code>mmes()</code> arguments include <code>parameters=list()</code>,
+<code>curves=list()</code>, <code>start=NULL</code>, and <code>method=mmes_method()</code>.
+Ordinary linear models need neither parameter nor curve declarations.
+Gaussian identity-link linear models, with or without random effects, use
+the established Gaussian engines and retain their numerical controls and
+variance-component output. For example,
+<code>representation=list(fixedRank=&quot;drop&quot;)</code> permits a reduced fixed-effect basis
+when the ordinary fixed design is rank deficient.</p>
+<p>The method defaults are
+<code>mmes_method(objective=&quot;reml&quot;, integration=&quot;auto&quot;, approximation=&quot;auto&quot;)</code>.
+Gaussian linear mixed models therefore retain REML by default. For generalized
+mixed models, PQL uses a REML working fit; this is <strong>not exact GLMM REML</strong>.
+<code>integration=&quot;auto&quot;</code> selects an eligible route rather than promising exact
+integration for every model. An unavailable objective, approximation, or
+integration combination is an error, not permission to change the requested
+model silently.</p>
+<p>For comparability, the examples below explicitly request ML. This does not
+change the REML/PQL defaults or imply that a generic REML likelihood exists for
+all generalized and nonlinear models.
+Fixed-only generalized and nonlinear likelihood calls require explicit ML;
+they reject an ineligible REML request rather than silently changing it.</p>
+<pre><code class="language-r">library(sommer)
+
+exact_ml &lt;- mmes_method(objective=&quot;ml&quot;, integration=&quot;exact&quot;)
+laplace_ml &lt;- mmes_method(objective=&quot;ml&quot;, integration=&quot;laplace&quot;)
+
+fit_control &lt;- mmes_control(
+  optimizer=list(maxit=1000L),
+  mode=list(maxit=100L, tol=1e-8)
+)
+</code></pre>
+<p><code>integration=&quot;exact&quot;</code> means no random-effect integration for fixed-only
+models, and exact Gaussian integration where available for mixed models.
+<code>mode</code> controls apply when a conditional mode solve is needed.
+<code>optimizer</code> controls outer optimization; these iteration budgets are not
+evidence of convergence. <code>mmes_control()</code> retains its existing numerical
+modules, except for the removed <code>task</code> module, and adds the <code>optimizer</code> and
+<code>mode</code> modules shown above. Statistical method selection belongs in <code>method</code>;
+initial values belong in <code>start</code>.</p>
+<p>The default <code>optimizer$gradient=&quot;auto&quot;</code> uses native analytic derivatives
+where available. The expression reference route uses numerical outer scores
+with symbolic expression derivatives for conditional curvature
+and reports that choice in its diagnostics; requesting an unavailable
+<code>gradient=&quot;analytic&quot;</code> is an error. Numerical differentiation and an exact
+Gaussian integral are separate issues.</p>
+<p>Conditional mode settings, including <code>mode$maxit</code>, <code>mode$tol</code>, and
+<code>mode$stepTol</code>, govern the inner solve, not the outer optimizer.
+<code>mode$warmStart</code> is the sole warm-start setting: its default <code>&quot;auto&quot;</code> permits
+native GLMM mode reuse but selects deterministic cold starts (<code>&quot;off&quot;</code>) for
+nonlinear fits. The <code>likelihood</code> module contains only <code>backend</code>, <code>trace</code>, and
+<code>blocks</code>; it does not own mode initialization. Coefficient covariance and
+other post-fit inference are separate from optimization: fitting does not
+silently request an additional coefficient-covariance calculation.</p>
+<h1 id="3-linear-gaussian-response-linear-covariate-effect">3. Linear: Gaussian response, linear covariate effect</h1>
+<p>$$
+Y_i\sim N(\mu_i,\sigma^2),\qquad
+\mu_i=\beta_0+\beta_{\operatorname{Env}(i)}+\beta_x x_i.
+$$</p>
+<pre><code class="language-r">fit_lm &lt;- mmes(
+  Yield ~ Env + x,
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>This estimates environment means and one common slope. There is no random
+genetic term, no relationship covariance in the fitted model, and no genetic
+shrinkage. The formula is linear in its unknown coefficients.</p>
+<h1 id="4-linear-mixed-the-same-mean-plus-diagonal-gxe">4. Linear mixed: the same mean plus diagonal GxE</h1>
+<p>$$
+Y_i\mid b\sim N(\mu_i,\sigma^2),\qquad
+\mu_i=\beta_0+\beta_{\operatorname{Env}(i)}+\beta_x x_i+b_{eg},
+\qquad b\sim N(0,D_b\otimes A).
+$$</p>
+<pre><code class="language-r">fit_lmm &lt;- mmes(
+  Yield ~ Env + x,
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  rcov=~ units,
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>The only statistical change from the linear model is the addition of the
+environment-specific genetic deviations. They shift the conditional mean
+vertically. The relationship matrix operates on those deviations.</p>
+<h1 id="5-generalized-linear-binary-response-linear-predictor">5. Generalized linear: binary response, linear predictor</h1>
+<p>$$
+H_i\sim\operatorname{Bernoulli}(p_i),\qquad
+\operatorname{logit}(p_i)
+=\beta_0+\beta_{\operatorname{Env}(i)}+\beta_x x_i,
+$$</p>
+<p>where \(H_i=1\) when <code>Yield &gt;= 12</code>.</p>
+<pre><code class="language-r">fit_glm &lt;- mmes(
+  HighYield ~ Env + x,
+  family=binomial(link=&quot;logit&quot;),
+  data=DT,
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>The probability curve is nonlinear in <code>x</code> after applying the inverse-logit,
+but the predictor is linear in its unknown coefficients. This is a GLM,
+not a nonlinear regression model. There is still no random covariance.
+No artificial random effect is needed to specify this fixed-only model.</p>
+<h1 id="6-generalized-linear-mixed-binary-response-plus-diagonal-gxe">6. Generalized linear mixed: binary response plus diagonal GxE</h1>
+<p>$$
+H_i\mid b\sim\operatorname{Bernoulli}(p_i),\qquad
+\operatorname{logit}(p_i)
+=\beta_0+\beta_{\operatorname{Env}(i)}+\beta_x x_i+b_{eg},
+\qquad b\sim N(0,D_b\otimes A).
+$$</p>
+<pre><code class="language-r">fit_glmm &lt;- mmes(
+  HighYield ~ Env + x,
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  family=binomial(link=&quot;logit&quot;),
+  data=DT,
+  method=laplace_ml,
+  control=fit_control
+)
+</code></pre>
+<p>The covariance formula is unchanged from the Gaussian mixed model, but its
+variance is now on the <strong>log-odds scale</strong>, not the yield scale. It does not imply
+a diagonal covariance matrix for observed binary outcomes.</p>
+<p>The binomial likelihood determines conditional observation variance
+\(p_i(1-p_i)\); an independent Gaussian <code>rcov=~units</code> error is not added to it.
+Laplace approximates integration over the Gaussian genetic effects.</p>
+<h1 id="7-nonlinear-gaussian-response-nonlinear-covariate-effect">7. Nonlinear: Gaussian response, nonlinear covariate effect</h1>
+<p>Replace the linear contribution \(\beta_x x_i\) with a smooth saturating
+association \(a\tanh(kx_i)\):</p>
+<p>$$
+Y_i\sim N(\mu_i,\sigma^2),\qquad
+\mu_i=\beta_0+\beta_{\operatorname{Env}(i)}
++a\tanh(kx_i),\qquad k&gt;0.
+$$</p>
+<p>Unlike a growth curve requiring nonnegative time, <code>tanh()</code> accepts the
+negative and positive values of centered <code>Weight</code>. It is used here as a
+simple shape comparison, not as a biological model of potato development.</p>
+<pre><code class="language-r">fit_nlm &lt;- mmes(
+  Yield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, random=NULL, link=&quot;identity&quot;),
+    k=parameter(fixed=~ 1, random=NULL, link=&quot;log&quot;)
+  ),
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>Declared symbols <code>a</code> and <code>k</code> are nonlinear parameters; their enclosing
+expression contributes to the predictor, while <code>Env</code> remains an ordinary
+fixed effect. Unresolved or ambiguous symbols are rejected rather than
+guessed. Use the supported expression grammar, not arbitrary R code, in
+nonlinear formula contributions.</p>
+<p>Here <code>a</code> is unconstrained and \(\log(k)=\alpha_k\). Restricting \(k&gt;0\) avoids the
+equivalent sign reversal \((a,k)\leftrightarrow(-a,-k)\). The start supplies
+natural-scale parameter values, so <code>k=1</code> means a working intercept of zero.
+The same public natural-scale convention applies to curve starts, even when
+their internal coordinates are logarithmic.</p>
+<p>The model is nonlinear in the unknown \(k\), even though observations have an
+identity link. It has no random effects and needs no artificial random term.</p>
+<p>For small \(kx\), \(a\tanh(kx)\approx akx\): nearly linear data can identify the
+product more strongly than its individual factors. A pleasant formula does
+not remove weak identification, local optima, or the need for sensible starts.</p>
+<h1 id="8-nonlinear-mixed-where-should-gxe-act">8. Nonlinear mixed: where should GxE act?</h1>
+<h2 id="8-1-additive-gxe-change-the-level-not-the-nonlinear-shape">8.1 Additive GxE: change the level, not the nonlinear shape</h2>
+<p>$$
+\mu_i=\beta_0+\beta_{\operatorname{Env}(i)}
++a\tanh(kx_i)+b_{eg},\qquad b\sim N(0,D_b\otimes A).
+$$</p>
+<pre><code class="language-r">fit_nlmm_additive &lt;- mmes(
+  Yield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(fixed=~ 1, link=&quot;log&quot;)
+  ),
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  rcov=~ units,
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>This is nonlinear in its fixed parameters, but Gaussian and linear in its
+random effects. Integration over <code>b</code> remains exact Gaussian integration;
+estimating <code>a</code> and <code>k</code> still needs nonlinear optimization.</p>
+<h2 id="8-2-gxe-inside-the-rate-change-the-nonlinear-shape">8.2 GxE inside the rate: change the nonlinear shape</h2>
+<p>$$
+\begin{aligned} \mu_i&amp;=\beta_0+\beta_{\operatorname{Env}(i)} +a\tanh(k_{eg}x_i),\\ \log(k_{eg})&amp;=\alpha_k+u_{eg},\qquad u\sim N(0,D_k\otimes A). \end{aligned}
+$$</p>
+<pre><code class="language-r">fit_nlmm_rate &lt;- mmes(
+  Yield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(
+      fixed=~ 1,
+      random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+      link=&quot;log&quot;
+    )
+  ),
+  rcov=~ units,
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=laplace_ml,
+  control=fit_control
+)
+</code></pre>
+<p>Moving the same covariance declaration into <code>k</code> changes its meaning:</p>
+<ul>
+<li>Genetic deviations act on <strong>log-rate</strong>, not directly on yield.</li>
+<li>Individuals can have different curvature within each environment.</li>
+<li>\(D_k\) contains log-rate variances, not yield variances.</li>
+<li>Integration is generally no longer Gaussian-exact; use Laplace.</li>
+<li>\(\exp(\alpha_k)\) is the zero-deviation rate and marginal median rate,
+not the arithmetic mean of the lognormal rate distribution.</li>
+</ul>
+<p>There is no top-level <code>random</code> term here: the parameter random effect already
+makes the model mixed.</p>
+<h2 id="8-3-both-additive-and-shape-gxe">8.3 Both additive and shape GxE</h2>
+<pre><code class="language-r">fit_nlmm_both &lt;- mmes(
+  Yield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(
+      fixed=~ 1,
+      random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+      link=&quot;log&quot;
+    )
+  ),
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  rcov=~ units,
+  family=gaussian(link=&quot;identity&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=laplace_ml,
+  control=fit_control
+)
+</code></pre>
+<p>These declarations specify <strong>independent random blocks</strong>: the top-level additive
+effect and the log-rate effect have separate covariance parameters, even
+though they use the same formula and relationship matrix. Repeated formulas
+do not silently share effects or create cross-covariance. Repeating a formula
+does not declare a joint additive/parameter covariance.</p>
+<p>These are syntax examples, not evidence that this small, unbalanced dataset
+supports estimating both genetic mechanisms. Shape variation requires suitable
+within-group covariate information; sparse replication may make this model
+weakly identified.</p>
+<h2 id="8-4-an-environment-effect-inside-the-rate">8.4 An environment effect inside the rate</h2>
+<p>To ask whether environments change the common curvature, rather than only
+the vertical level, change the parameter model:</p>
+<pre><code class="language-r">k=parameter(
+  fixed=~ Env,
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  link=&quot;log&quot;
+)
+</code></pre>
+<p>This specifies \(\log(k_{eg})=\alpha_0+\alpha_e+u_{eg}\).
+Keeping <code>Env</code> in the main formula also permits environment-level shifts;
+removing it there imposes a different scientific restriction.
+Natural parameter starts such as <code>start=c(a=3, k=1)</code> initialize parameter
+intercepts and set their other regression coefficients to zero. Thus <code>k=1</code>
+also initializes a constant rate when <code>fixed=~ Env</code>; it does not supply
+different environment-specific rates.</p>
+<p>For explicit regression starts, use <code>start=list(coefficients=...)</code> with a
+complete named vector of mean coefficients on their <strong>working/link scale</strong>.
+Names have the form <code>fixed:(Intercept)</code>, <code>fixed:Env2</code>, <code>a:(Intercept)</code>,
+<code>k:(Intercept)</code>, or <code>k:Env2</code>, following the actual model-matrix column names.
+For example, <code>k:(Intercept)=0</code> means the natural rate starts at one, and
+<code>k:Env2=log(2)</code> doubles that rate in environment 2. Include every mean
+coefficient, not just the changed contrast. These are coefficient starts,
+not random-effect modes or covariance starts.</p>
+<h1 id="9-cross-the-last-axis-nonlinear-predictors-with-nonidentity-links">9. Cross the last axis: nonlinear predictors with nonidentity links</h1>
+<p>The six familiar labels are not six separate engines. Nonlinear predictors
+can also have non-Gaussian observations.</p>
+<h2 id="9-1-binary-response-nonlinear-fixed-predictor">9.1 Binary response, nonlinear fixed predictor</h2>
+<p>$$
+\operatorname{logit}(p_i)
+=\beta_0+\beta_{\operatorname{Env}(i)}+a\tanh(kx_i).
+$$</p>
+<pre><code class="language-r">fit_gnlm &lt;- mmes(
+  HighYield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(fixed=~ 1, link=&quot;log&quot;)
+  ),
+  family=binomial(link=&quot;logit&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=exact_ml,
+  control=fit_control
+)
+</code></pre>
+<p>This is not an ordinary GLM: the link predictor is nonlinear in unknown <code>k</code>.
+There are no random effects to integrate; <code>exact_ml</code> does not mean that
+nonlinear optimization has a closed-form solution or a guaranteed global optimum.</p>
+<h2 id="9-2-binary-response-with-genetic-shape-variation">9.2 Binary response with genetic shape variation</h2>
+<p>$$
+\begin{aligned} \operatorname{logit}(p_i) &amp;=\beta_0+\beta_{\operatorname{Env}(i)} +a\tanh(k_{eg}x_i),\\ \log(k_{eg})&amp;=\alpha_k+u_{eg},\qquad u\sim N(0,D_k\otimes A). \end{aligned}
+$$</p>
+<pre><code class="language-r">fit_gnlmm &lt;- mmes(
+  HighYield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(
+      fixed=~ 1,
+      random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+      link=&quot;log&quot;
+    )
+  ),
+  family=binomial(link=&quot;logit&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=laplace_ml,
+  control=fit_control
+)
+</code></pre>
+<p>Two links now coexist without being confused:</p>
+<ol>
+<li>The <strong>parameter log link</strong> ensures \(k_{eg}&gt;0\).</li>
+<li>The <strong>response logit link</strong> ensures \(0&lt;p_i&lt;1\).</li>
+</ol>
+<p>The family has not changed its responsibility. The nonlinear expression and
+its parameter models have changed how the link predictor is constructed.</p>
+<h2 id="9-3-keep-the-original-positive-response-change-its-likelihood">9.3 Keep the original positive response, change its likelihood</h2>
+<p>If a continuous positive-response model were scientifically justified,
+<code>Yield</code> could instead be modeled with a Gamma-log likelihood:</p>
+<pre><code class="language-r">fit_gamma_nlmm &lt;- mmes(
+  Yield ~ Env + a * tanh(k * x),
+  parameters=list(
+    a=parameter(fixed=~ 1, link=&quot;identity&quot;),
+    k=parameter(fixed=~ 1, link=&quot;log&quot;)
+  ),
+  random=~ vsm(dsm(Env), ism(Name), Gu=Ai),
+  family=Gamma(link=&quot;log&quot;),
+  data=DT,
+  start=c(a=3, k=1),
+  method=laplace_ml,
+  control=fit_control
+)
+</code></pre>
+<p>This is a distributional <strong>what-if</strong>, not a recommendation for the recorded
+integer-valued quality measurements. It assumes</p>
+<p>$$
+\log(\mu_i)=\beta_0+\beta_{\operatorname{Env}(i)}
++a\tanh(kx_i)+b_{eg}.
+$$</p>
+<p>Consequently, \(\mu_i=\exp\{\beta_0+\beta_e+a\tanh(kx_i)+b_{eg}\}\).
+The displayed nonlinear expression is <strong>not</strong> directly the response mean.
+The same Gamma family could accompany the ordinary <code>Yield ~ Env + x</code>
+predictor, with or without the additive random term.</p>
+<h1 id="10-side-by-side-interpretation">10. Side-by-side interpretation</h1>
+<p>Let \(B_i=\beta_0+\beta_{\operatorname{Env}(i)}\),
+\(b\sim N(0,D_b\otimes A)\), and
+\(u\sim N(0,D_k\otimes A)\).</p>
+<table>
+<thead>
+<tr>
+<th align="left">Example</th>
+<th align="left">Conditional predictor</th>
+<th align="left">Genetic covariance acts on</th>
+<th align="left">Integration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Linear</td>
+<td align="left">\(\mu_i=B_i+\beta_xx_i\)</td>
+<td align="left">None</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Linear mixed</td>
+<td align="left">\(\mu_i=B_i+\beta_xx_i+b_{eg}\)</td>
+<td align="left">Additive yield deviation</td>
+<td align="left">Exact Gaussian</td>
+</tr>
+<tr>
+<td align="left">Generalized linear</td>
+<td align="left">\(\operatorname{logit}(p_i)=B_i+\beta_xx_i\)</td>
+<td align="left">None</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Generalized linear mixed</td>
+<td align="left">\(\operatorname{logit}(p_i)=B_i+\beta_xx_i+b_{eg}\)</td>
+<td align="left">Additive log-odds deviation</td>
+<td align="left">Laplace</td>
+</tr>
+<tr>
+<td align="left">Nonlinear</td>
+<td align="left">\(\mu_i=B_i+a\tanh(kx_i)\)</td>
+<td align="left">None</td>
+<td align="left">None</td>
+</tr>
+<tr>
+<td align="left">Nonlinear mixed, additive</td>
+<td align="left">\(\mu_i=B_i+a\tanh(kx_i)+b_{eg}\)</td>
+<td align="left">Additive yield deviation</td>
+<td align="left">Exact Gaussian</td>
+</tr>
+<tr>
+<td align="left">Nonlinear mixed, shape</td>
+<td align="left">\(\mu_i=B_i+a\tanh(\exp(\alpha_k+u_{eg})x_i)\)</td>
+<td align="left">Log-rate deviation</td>
+<td align="left">Laplace</td>
+</tr>
+<tr>
+<td align="left">Generalized nonlinear mixed</td>
+<td align="left">\(\operatorname{logit}(p_i)=B_i+a\tanh(\exp(\alpha_k+u_{eg})x_i)\)</td>
+<td align="left">Log-rate deviation</td>
+<td align="left">Laplace</td>
+</tr>
+</tbody>
+</table>
+<p>The repeated <code>dsm(Env)</code> and relationship matrix preserve the <strong>covariance
+pattern</strong>, not the units or interpretation of its estimated variance.
+Also, diagonal latent GxE covariance need not translate to a simple
+Kronecker covariance for nonlinear response means or observed responses.</p>
+<p>Do not compare Gaussian <code>Yield</code> likelihoods or AIC values directly with
+binomial <code>HighYield</code> likelihoods: they describe different responses.
+Gaussian and continuous Gamma likelihoods should likewise not be used to
+settle how an intrinsically discrete measurement was generated.
+Within a common response and justified likelihood, model comparisons still
+need convergence, identification, and appropriate validation checks.</p>
+<p>For the expression reference route, independent residuals are specified by
+<code>rcov=NULL</code> or <code>rcov=~ units</code>; structured residual covariance is not supported
+there. The Gamma-log example estimates a dispersion parameter rather than
+adding an independent Gaussian error to the Gamma response.</p>
+<h1 id="11-prediction-targets">11. Prediction targets</h1>
+<p>Name the prediction estimand explicitly:</p>
+<pre><code class="language-r">predict(fit_gnlmm, newdata=DT, type=&quot;response&quot;, target=&quot;conditional&quot;)
+predict(fit_gnlmm, newdata=DT, type=&quot;response&quot;, target=&quot;zero&quot;)
+predict(fit_gnlmm, newdata=DT, type=&quot;response&quot;, target=&quot;population&quot;)
+</code></pre>
+<ul>
+<li><code>conditional</code>: evaluate at fitted random-effect modes.</li>
+<li><code>zero</code>: set all random deviations to zero, including deviations inside <code>k</code>.</li>
+<li><code>population</code>: integrate over the fitted joint Gaussian random-effect prior.</li>
+</ul>
+<p>These are distinct requests, not aliases. A target that is unavailable for a
+particular fitting route must raise an explicit error; it must not return a
+conditional or zero-deviation prediction labeled as population-averaged.
+In particular, the target vocabulary does not promise population integration
+for every formula, likelihood, and covariance combination.</p>
+<p>Native nonlinear and native Laplace fits support the explicit <code>target</code>
+interface. The established Gaussian and PQL engines retain their
+<code>D</code>/<code>classify</code> prediction interface and reject explicit <code>target</code> requests.
+For expression-reference population prediction, joint predictor quadrature
+is admitted by dimension, cost, accuracy and memory; there is no fixed
+two-record cutoff. Unsupported integration requests error.
+Choose prediction arguments for the fitted route rather than assuming that
+the calls above apply unchanged to every <code>mmes()</code> result.</p>
+<p>These targets generally differ for nonidentity links and random nonlinear
+parameters. For example, averaging rates before evaluating <code>tanh()</code> is not
+the same as integrating the resulting response means. Population prediction
+is not an uncertainty interval or integration over parameter-estimation error.
+For new observations, <code>x</code> must use the saved training <code>weight_center</code>, not a
+center recomputed from the prediction batch.</p>
+<h1 id="12-route-specific-execution-and-uncertainty">12. Route-specific execution and uncertainty</h1>
+<table>
+<thead>
+<tr>
+<th align="left">Contract</th>
+<th align="left">Native curve</th>
+<th align="left">Reference expressions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td align="left">Random coordinates</td>
+<td align="left">Independent or explicit joint curve-parameter blocks; proper latent RR maps</td>
+<td align="left">Independent declared parameter records and additive records; RR rejected</td>
+</tr>
+<tr>
+<td align="left">Conditional Hessian</td>
+<td align="left">Curve derivatives and native family curvature</td>
+<td align="left">Symbolic expression chain rules and full native family curvature</td>
+</tr>
+<tr>
+<td align="left">Outer score</td>
+<td align="left">Analytic</td>
+<td align="left">Numerical differences</td>
+</tr>
+<tr>
+<td align="left">Integration</td>
+<td align="left">Exact Gaussian additive or conditional-mode Laplace</td>
+<td align="left">Exact Gaussian additive, no-integral fixed-only, or conditional-mode Laplace</td>
+</tr>
+<tr>
+<td align="left">Memory</td>
+<td align="left">Sparse native admission plus bounded dense post-fit work</td>
+<td align="left">Dense: 30 declarations, 60 mean coefficients, 512 modes for nonexact integration</td>
+</tr>
+<tr>
+<td align="left">Numerical controls</td>
+<td align="left">Native eligibility checks</td>
+<td align="left">No nondefault representation/solver/update controls, weights, custom contrasts or <code>vcc</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>familyParameters</code> controls fixed/estimated dispersion, NB2 shape, ZIP
+structural-zero predictors and ordered ordinal thresholds using the same
+family registry on both routes. A family link and a parameter link act at
+different stages and are each applied once.
+Legacy scalar expression links outside that registry retain
+their reference likelihood via a chain-rule adapter to the native density;
+this is not mixed-family link support. Ordinary fixed-only
+<code>lm</code>/<code>glm</code> links are unchanged.</p>
+<p>Fitting never computes uncertainty. <code>post_nonlinear()</code>, <code>vcov()</code>, <code>confint()</code>,
+<code>predict(se.fit=TRUE)</code> and <code>summary(inference=TRUE)</code> explicitly request local
+observed-information/delta approximations. They require a reconstructed
+likelihood matching the saved fit, stationarity, stable derivatives, positive
+identified curvature and interior covariance/nuisance parameters. Conditional
+modes are re-certified more tightly for post-fit numerical derivatives;
+this does not change the saved fitting controls or statistical model. Ordinary
+boundary-variance tests are not supported.
+<code>vcov(type=&quot;conditional&quot;)</code> holds marginal parameters fixed;
+<code>vcov(type=&quot;random&quot;)</code> adds mode sensitivity and is an approximate empirical
+Bayes PEV, <strong>not an exact frequentist PEV</strong>.</p>
+<p>Specification coefficients remain fixed-regression coefficients on their
+declared link scales; <code>coef(type=&quot;group&quot;)</code> returns natural parameter values
+per retained predictor row. <code>coef(type=&quot;all&quot;)</code> and <code>vcov(type=&quot;all&quot;)</code> include
+covariance/family reporting coordinates. Confidence intervals are local normal
+approximations. Prediction intervals add family observation variance and, for
+population targets, integrated prior variance; categorical probabilities
+support confidence intervals only. Grouped-binomial predictions are
+proportions and require <code>trials</code> for new-data prediction intervals.
+Binomial simulations also return proportions using the declared integer trials.
+Seeded simulations restore the caller’s RNG.</p>
+<p><code>profile_nonlinear()</code> measures operations without an outer refit, and reports
+the dense reference path distinctly from native sparse execution.
+Ordinary Gaussian models retain <code>representation=list(fixedRank=&quot;drop&quot;)</code>;
+this control does not remove unidentified nonlinear coordinates.</p>
+<h1 id="13-scope-and-migration">13. Scope and migration</h1>
+<p>This is a breaking replacement of the earlier specification interface, not a
+compatibility layer. Put nonlinear scientific expressions in the main formula,
+declare named parameter models in <code>parameters</code>, and register native curves
+in <code>curves</code>. There is no separate <code>nonlinear=</code> argument. Put statistical
+choices in <code>mmes_method()</code>, starts in <code>start</code>, and numerical settings in
+<code>mmes_control()</code>; the former <code>task</code> control module is not part of this API.
+Old calls must be rewritten rather than relying on compatibility mapping.</p>
+<p>The syntax does not remove capability checks: unsupported expressions,
+families, covariance structures, methods, or prediction targets are errors.
+The general expression route is a dense numerical reference implementation,
+currently limited to 60 mean coefficients and 512 random coefficients for
+nonexact integration, with
+an additional workspace check against <code>execution$denseMemoryMB</code>.
+It does not promise the scalability of the specialized native engines;
+see <code>?parameter</code> for supported expressions and route-specific limits.
+Use convergence diagnostics, scientifically defensible response models,
+identifiability checks, and validation appropriate to the target population.
+In particular, syntax alone cannot make the identity <code>A_example</code> demonstrate
+relationship borrowing, make a measured <code>Weight</code> association causal, or make
+a fixed-only fit contain random GxE.</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/plugins/autoloader/prism-autoloader.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/combine/npm/katex/dist/katex.min.js,npm/katex/dist/contrib/auto-render.min.js,npm/@xiee/utils/js/render-katex.js" defer></script>
+</body>
+</html>

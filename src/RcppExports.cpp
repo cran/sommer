@@ -143,13 +143,13 @@ BEGIN_RCPP
 END_RCPP
 }
 // mme_conditional_moments_cpp
-Rcpp::List mme_conditional_moments_cpp(const Eigen::MappedSparseMatrix<double>& H, const Eigen::MappedSparseMatrix<double>& pattern, const Eigen::VectorXd& rhs, SEXP workspace, bool moments, int panelSize, double memoryMB);
+Rcpp::List mme_conditional_moments_cpp(const Eigen::Map<Eigen::SparseMatrix<double>>& H, const Eigen::Map<Eigen::SparseMatrix<double>>& pattern, const Eigen::VectorXd& rhs, SEXP workspace, bool moments, int panelSize, double memoryMB);
 RcppExport SEXP _sommer_mme_conditional_moments_cpp(SEXP HSEXP, SEXP patternSEXP, SEXP rhsSEXP, SEXP workspaceSEXP, SEXP momentsSEXP, SEXP panelSizeSEXP, SEXP memoryMBSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Eigen::MappedSparseMatrix<double>& >::type H(HSEXP);
-    Rcpp::traits::input_parameter< const Eigen::MappedSparseMatrix<double>& >::type pattern(patternSEXP);
+    Rcpp::traits::input_parameter< const Eigen::Map<Eigen::SparseMatrix<double>>& >::type H(HSEXP);
+    Rcpp::traits::input_parameter< const Eigen::Map<Eigen::SparseMatrix<double>>& >::type pattern(patternSEXP);
     Rcpp::traits::input_parameter< const Eigen::VectorXd& >::type rhs(rhsSEXP);
     Rcpp::traits::input_parameter< SEXP >::type workspace(workspaceSEXP);
     Rcpp::traits::input_parameter< bool >::type moments(momentsSEXP);
@@ -217,14 +217,268 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// direct_mmes_vcov_factor_cpp
+Rcpp::List direct_mmes_vcov_factor_cpp(const Rcpp::List& inputs, const double denseMemoryMB);
+RcppExport SEXP _sommer_direct_mmes_vcov_factor_cpp(SEXP inputsSEXP, SEXP denseMemoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type inputs(inputsSEXP);
+    Rcpp::traits::input_parameter< const double >::type denseMemoryMB(denseMemoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(direct_mmes_vcov_factor_cpp(inputs, denseMemoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// direct_mmes_vcov_solve_cpp
+arma::mat direct_mmes_vcov_solve_cpp(const Rcpp::List& factor, const arma::sp_mat& D, const bool priorOnly);
+RcppExport SEXP _sommer_direct_mmes_vcov_solve_cpp(SEXP factorSEXP, SEXP DSEXP, SEXP priorOnlySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type factor(factorSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type D(DSEXP);
+    Rcpp::traits::input_parameter< const bool >::type priorOnly(priorOnlySEXP);
+    rcpp_result_gen = Rcpp::wrap(direct_mmes_vcov_solve_cpp(factor, D, priorOnly));
+    return rcpp_result_gen;
+END_RCPP
+}
 // fixed_design_basis_cpp
-Rcpp::List fixed_design_basis_cpp(const Eigen::MappedSparseMatrix<double>& fixedDesign);
+Rcpp::List fixed_design_basis_cpp(const Eigen::Map<Eigen::SparseMatrix<double>>& fixedDesign);
 RcppExport SEXP _sommer_fixed_design_basis_cpp(SEXP fixedDesignSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const Eigen::MappedSparseMatrix<double>& >::type fixedDesign(fixedDesignSEXP);
+    Rcpp::traits::input_parameter< const Eigen::Map<Eigen::SparseMatrix<double>>& >::type fixedDesign(fixedDesignSEXP);
     rcpp_result_gen = Rcpp::wrap(fixed_design_basis_cpp(fixedDesign));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_laplace_glmm_eval
+Rcpp::List sommer_laplace_glmm_eval(const arma::sp_mat& fixedDesign, const arma::sp_mat& randomDesign, const arma::sp_mat& randomPrecision, const arma::vec& response, const arma::vec& offset, const arma::vec& fixedEffects, const arma::vec& modeStart, const std::string& family, const double logDetPrecision, const int maxModeIterations, const double tolerance, const std::string& backend, const double memoryMB);
+RcppExport SEXP _sommer_sommer_laplace_glmm_eval(SEXP fixedDesignSEXP, SEXP randomDesignSEXP, SEXP randomPrecisionSEXP, SEXP responseSEXP, SEXP offsetSEXP, SEXP fixedEffectsSEXP, SEXP modeStartSEXP, SEXP familySEXP, SEXP logDetPrecisionSEXP, SEXP maxModeIterationsSEXP, SEXP toleranceSEXP, SEXP backendSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixedDesign(fixedDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomDesign(randomDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomPrecision(randomPrecisionSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type fixedEffects(fixedEffectsSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type modeStart(modeStartSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type family(familySEXP);
+    Rcpp::traits::input_parameter< const double >::type logDetPrecision(logDetPrecisionSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxModeIterations(maxModeIterationsSEXP);
+    Rcpp::traits::input_parameter< const double >::type tolerance(toleranceSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type backend(backendSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_laplace_glmm_eval(fixedDesign, randomDesign, randomPrecision, response, offset, fixedEffects, modeStart, family, logDetPrecision, maxModeIterations, tolerance, backend, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_laplace_objective_create
+SEXP sommer_laplace_objective_create(const arma::sp_mat& fixedDesign, const arma::sp_mat& randomDesign, const arma::vec& response, const arma::vec& offset, const std::string& family, const Rcpp::List& descriptors, const Rcpp::List& relationships, const double memoryMB, Rcpp::Nullable<Rcpp::List> familySpecs, Rcpp::Nullable<Rcpp::IntegerVector> familyIndex, Rcpp::Nullable<Rcpp::NumericVector> trials, Rcpp::Nullable<Rcpp::List> residualModel, const std::string& backend, const std::string& warmStart, const std::string& trace, const std::string& blocks);
+RcppExport SEXP _sommer_sommer_laplace_objective_create(SEXP fixedDesignSEXP, SEXP randomDesignSEXP, SEXP responseSEXP, SEXP offsetSEXP, SEXP familySEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP memoryMBSEXP, SEXP familySpecsSEXP, SEXP familyIndexSEXP, SEXP trialsSEXP, SEXP residualModelSEXP, SEXP backendSEXP, SEXP warmStartSEXP, SEXP traceSEXP, SEXP blocksSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixedDesign(fixedDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomDesign(randomDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type family(familySEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::List> >::type familySpecs(familySpecsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::IntegerVector> >::type familyIndex(familyIndexSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type trials(trialsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::List> >::type residualModel(residualModelSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type backend(backendSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type warmStart(warmStartSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type trace(traceSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type blocks(blocksSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_laplace_objective_create(fixedDesign, randomDesign, response, offset, family, descriptors, relationships, memoryMB, familySpecs, familyIndex, trials, residualModel, backend, warmStart, trace, blocks));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_laplace_objective_eval
+Rcpp::List sommer_laplace_objective_eval(SEXP context, const arma::vec& parameters, const int maxModeIterations, const double tolerance, const bool gradient);
+RcppExport SEXP _sommer_sommer_laplace_objective_eval(SEXP contextSEXP, SEXP parametersSEXP, SEXP maxModeIterationsSEXP, SEXP toleranceSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxModeIterations(maxModeIterationsSEXP);
+    Rcpp::traits::input_parameter< const double >::type tolerance(toleranceSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_laplace_objective_eval(context, parameters, maxModeIterations, tolerance, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_laplace_objective_solve
+arma::mat sommer_laplace_objective_solve(SEXP context, const arma::mat& rhs);
+RcppExport SEXP _sommer_sommer_laplace_objective_solve(SEXP contextSEXP, SEXP rhsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type rhs(rhsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_laplace_objective_solve(context, rhs));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_glmm_family_eval
+Rcpp::List sommer_glmm_family_eval(const arma::vec& response, const arma::vec& predictor, const Rcpp::List& familySpecs, const Rcpp::IntegerVector& familyIndex, const arma::vec& trials, Rcpp::Nullable<Rcpp::List> residualModel, const double memoryMB);
+RcppExport SEXP _sommer_sommer_glmm_family_eval(SEXP responseSEXP, SEXP predictorSEXP, SEXP familySpecsSEXP, SEXP familyIndexSEXP, SEXP trialsSEXP, SEXP residualModelSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type predictor(predictorSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type familySpecs(familySpecsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::IntegerVector& >::type familyIndex(familyIndexSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type trials(trialsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::List> >::type residualModel(residualModelSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_glmm_family_eval(response, predictor, familySpecs, familyIndex, trials, residualModel, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_glmm_residual_covariance
+arma::mat sommer_glmm_residual_covariance(const Rcpp::List& residualModel, const double memoryMB);
+RcppExport SEXP _sommer_sommer_glmm_residual_covariance(SEXP residualModelSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type residualModel(residualModelSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_glmm_residual_covariance(residualModel, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_family_eval
+Rcpp::List sommer_multinomial_family_eval(const arma::vec& response, const arma::mat& predictor, const arma::mat& direction, const double denseMemoryMB);
+RcppExport SEXP _sommer_sommer_multinomial_family_eval(SEXP responseSEXP, SEXP predictorSEXP, SEXP directionSEXP, SEXP denseMemoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type predictor(predictorSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type direction(directionSEXP);
+    Rcpp::traits::input_parameter< const double >::type denseMemoryMB(denseMemoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_family_eval(response, predictor, direction, denseMemoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_mode_create
+SEXP sommer_multinomial_mode_create(const arma::vec& response, const arma::sp_mat& randomDesign, const arma::sp_mat& randomPrecision, const int dimension, const double denseMemoryMB, const std::string& backend, const std::string& warmStart, const std::string& trace, const std::string& blocks);
+RcppExport SEXP _sommer_sommer_multinomial_mode_create(SEXP responseSEXP, SEXP randomDesignSEXP, SEXP randomPrecisionSEXP, SEXP dimensionSEXP, SEXP denseMemoryMBSEXP, SEXP backendSEXP, SEXP warmStartSEXP, SEXP traceSEXP, SEXP blocksSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomDesign(randomDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomPrecision(randomPrecisionSEXP);
+    Rcpp::traits::input_parameter< const int >::type dimension(dimensionSEXP);
+    Rcpp::traits::input_parameter< const double >::type denseMemoryMB(denseMemoryMBSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type backend(backendSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type warmStart(warmStartSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type trace(traceSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type blocks(blocksSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_mode_create(response, randomDesign, randomPrecision, dimension, denseMemoryMB, backend, warmStart, trace, blocks));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_mode_eval
+Rcpp::List sommer_multinomial_mode_eval(SEXP pointer, const arma::mat& fixedPredictor, const arma::vec& modeStart, const int maxModeIterations, const double tolerance);
+RcppExport SEXP _sommer_sommer_multinomial_mode_eval(SEXP pointerSEXP, SEXP fixedPredictorSEXP, SEXP modeStartSEXP, SEXP maxModeIterationsSEXP, SEXP toleranceSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type pointer(pointerSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type fixedPredictor(fixedPredictorSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type modeStart(modeStartSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxModeIterations(maxModeIterationsSEXP);
+    Rcpp::traits::input_parameter< const double >::type tolerance(toleranceSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_mode_eval(pointer, fixedPredictor, modeStart, maxModeIterations, tolerance));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_laplace_eval
+Rcpp::List sommer_multinomial_laplace_eval(SEXP pointer, const arma::mat& fixedPredictor, const arma::sp_mat& randomPrecision, const arma::sp_mat& fixedDesign, const Rcpp::List& precisionDerivatives, const arma::vec& modeStart, const int maxModeIterations, const double tolerance, const bool gradient);
+RcppExport SEXP _sommer_sommer_multinomial_laplace_eval(SEXP pointerSEXP, SEXP fixedPredictorSEXP, SEXP randomPrecisionSEXP, SEXP fixedDesignSEXP, SEXP precisionDerivativesSEXP, SEXP modeStartSEXP, SEXP maxModeIterationsSEXP, SEXP toleranceSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type pointer(pointerSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type fixedPredictor(fixedPredictorSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomPrecision(randomPrecisionSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixedDesign(fixedDesignSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type precisionDerivatives(precisionDerivativesSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type modeStart(modeStartSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxModeIterations(maxModeIterationsSEXP);
+    Rcpp::traits::input_parameter< const double >::type tolerance(toleranceSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_laplace_eval(pointer, fixedPredictor, randomPrecision, fixedDesign, precisionDerivatives, modeStart, maxModeIterations, tolerance, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_objective_create
+SEXP sommer_multinomial_objective_create(const arma::vec& response, const arma::sp_mat& fixedDesign, const arma::sp_mat& randomDesign, const arma::mat& offset, const Rcpp::List& descriptors, const Rcpp::List& relationships, const double denseMemoryMB, const std::string& backend, const std::string& warmStart, const std::string& trace, const std::string& blocks);
+RcppExport SEXP _sommer_sommer_multinomial_objective_create(SEXP responseSEXP, SEXP fixedDesignSEXP, SEXP randomDesignSEXP, SEXP offsetSEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP denseMemoryMBSEXP, SEXP backendSEXP, SEXP warmStartSEXP, SEXP traceSEXP, SEXP blocksSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixedDesign(fixedDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type randomDesign(randomDesignSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const double >::type denseMemoryMB(denseMemoryMBSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type backend(backendSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type warmStart(warmStartSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type trace(traceSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type blocks(blocksSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_objective_create(response, fixedDesign, randomDesign, offset, descriptors, relationships, denseMemoryMB, backend, warmStart, trace, blocks));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_objective_eval
+Rcpp::List sommer_multinomial_objective_eval(SEXP pointer, const arma::vec& parameters, const int maxModeIterations, const double tolerance, const bool gradient);
+RcppExport SEXP _sommer_sommer_multinomial_objective_eval(SEXP pointerSEXP, SEXP parametersSEXP, SEXP maxModeIterationsSEXP, SEXP toleranceSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type pointer(pointerSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxModeIterations(maxModeIterationsSEXP);
+    Rcpp::traits::input_parameter< const double >::type tolerance(toleranceSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_objective_eval(pointer, parameters, maxModeIterations, tolerance, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_multinomial_objective_solve
+arma::mat sommer_multinomial_objective_solve(SEXP pointer, const arma::mat& rhs);
+RcppExport SEXP _sommer_sommer_multinomial_objective_solve(SEXP pointerSEXP, SEXP rhsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< SEXP >::type pointer(pointerSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type rhs(rhsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_multinomial_objective_solve(pointer, rhs));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_glmm_path_plan
+Rcpp::List sommer_glmm_path_plan(const std::string& estimator, const bool maximumLikelihood, const bool ordinal, const bool nominal, const bool mixture, const bool independentResiduals, const bool gaussianResiduals);
+RcppExport SEXP _sommer_sommer_glmm_path_plan(SEXP estimatorSEXP, SEXP maximumLikelihoodSEXP, SEXP ordinalSEXP, SEXP nominalSEXP, SEXP mixtureSEXP, SEXP independentResidualsSEXP, SEXP gaussianResidualsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type estimator(estimatorSEXP);
+    Rcpp::traits::input_parameter< const bool >::type maximumLikelihood(maximumLikelihoodSEXP);
+    Rcpp::traits::input_parameter< const bool >::type ordinal(ordinalSEXP);
+    Rcpp::traits::input_parameter< const bool >::type nominal(nominalSEXP);
+    Rcpp::traits::input_parameter< const bool >::type mixture(mixtureSEXP);
+    Rcpp::traits::input_parameter< const bool >::type independentResiduals(independentResidualsSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gaussianResiduals(gaussianResidualsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_glmm_path_plan(estimator, maximumLikelihood, ordinal, nominal, mixture, independentResiduals, gaussianResiduals));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -285,6 +539,226 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sommer_nonlinear_curve_eval
+Rcpp::List sommer_nonlinear_curve_eval(const std::string& curve, const arma::vec& input, const arma::vec& parameters, const bool gradient);
+RcppExport SEXP _sommer_sommer_nonlinear_curve_eval(SEXP curveSEXP, SEXP inputSEXP, SEXP parametersSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_curve_eval(curve, input, parameters, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_gaussian_create
+SEXP sommer_nonlinear_gaussian_create(const arma::sp_mat& fixed, const arma::sp_mat& random, const arma::vec& response, const arma::vec& offset, const arma::vec& input, const std::string& curve, const Rcpp::List& descriptors, const Rcpp::List& relationships, const double memoryMB);
+RcppExport SEXP _sommer_sommer_nonlinear_gaussian_create(SEXP fixedSEXP, SEXP randomSEXP, SEXP responseSEXP, SEXP offsetSEXP, SEXP inputSEXP, SEXP curveSEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixed(fixedSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type random(randomSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_gaussian_create(fixed, random, response, offset, input, curve, descriptors, relationships, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_gaussian_eval
+Rcpp::List sommer_nonlinear_gaussian_eval(SEXP context, const arma::vec& parameters, const bool gradient);
+RcppExport SEXP _sommer_sommer_nonlinear_gaussian_eval(SEXP contextSEXP, SEXP parametersSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_gaussian_eval(context, parameters, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_curve_derivatives
+Rcpp::List sommer_nonlinear_curve_derivatives(const std::string& curve, const double input, const arma::vec& parameters);
+RcppExport SEXP _sommer_sommer_nonlinear_curve_derivatives(SEXP curveSEXP, SEXP inputSEXP, SEXP parametersSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const double >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_curve_derivatives(curve, input, parameters));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_laplace_create
+SEXP sommer_nonlinear_laplace_create(const arma::sp_mat& fixed, const arma::sp_mat& random, const arma::vec& response, const arma::vec& offset, const arma::vec& input, const std::string& curve, const int coordinate, const int curveStart, const Rcpp::List& descriptors, const Rcpp::List& relationships, const double memoryMB, const int maxIters, const double scoreTol, const double stepTol);
+RcppExport SEXP _sommer_sommer_nonlinear_laplace_create(SEXP fixedSEXP, SEXP randomSEXP, SEXP responseSEXP, SEXP offsetSEXP, SEXP inputSEXP, SEXP curveSEXP, SEXP coordinateSEXP, SEXP curveStartSEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP memoryMBSEXP, SEXP maxItersSEXP, SEXP scoreTolSEXP, SEXP stepTolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixed(fixedSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type random(randomSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const int >::type coordinate(coordinateSEXP);
+    Rcpp::traits::input_parameter< const int >::type curveStart(curveStartSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxIters(maxItersSEXP);
+    Rcpp::traits::input_parameter< const double >::type scoreTol(scoreTolSEXP);
+    Rcpp::traits::input_parameter< const double >::type stepTol(stepTolSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_laplace_create(fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, memoryMB, maxIters, scoreTol, stepTol));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_laplace_eval
+Rcpp::List sommer_nonlinear_laplace_eval(SEXP context, const arma::vec& parameters, const bool gradient);
+RcppExport SEXP _sommer_sommer_nonlinear_laplace_eval(SEXP contextSEXP, SEXP parametersSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_laplace_eval(context, parameters, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_conditional_eval
+Rcpp::List sommer_nonlinear_conditional_eval(SEXP context, const arma::vec& parameters, const arma::vec& mode);
+RcppExport SEXP _sommer_sommer_nonlinear_conditional_eval(SEXP contextSEXP, SEXP parametersSEXP, SEXP modeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type mode(modeSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_conditional_eval(context, parameters, mode));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_curve_random_eval
+arma::vec sommer_nonlinear_curve_random_eval(const std::string& curve, const arma::vec& input, const arma::vec& parameters, const int coordinate, const arma::vec& deviations);
+RcppExport SEXP _sommer_sommer_nonlinear_curve_random_eval(SEXP curveSEXP, SEXP inputSEXP, SEXP parametersSEXP, SEXP coordinateSEXP, SEXP deviationsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const int >::type coordinate(coordinateSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type deviations(deviationsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_curve_random_eval(curve, input, parameters, coordinate, deviations));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_sparse_admission
+double sommer_nonlinear_sparse_admission(const arma::sp_mat& design, const arma::sp_mat& precision, const arma::sp_mat& curvature, const double memoryMB);
+RcppExport SEXP _sommer_sommer_nonlinear_sparse_admission(SEXP designSEXP, SEXP precisionSEXP, SEXP curvatureSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type design(designSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type precision(precisionSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type curvature(curvatureSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_sparse_admission(design, precision, curvature, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_coordinate_map
+arma::sp_mat sommer_nonlinear_coordinate_map(const arma::sp_mat& random, const Rcpp::List& descriptors, const Rcpp::List& relationships, const double memoryMB);
+RcppExport SEXP _sommer_sommer_nonlinear_coordinate_map(SEXP randomSEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP memoryMBSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type random(randomSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_coordinate_map(random, descriptors, relationships, memoryMB));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_family_create
+SEXP sommer_nonlinear_family_create(const arma::sp_mat& fixed, const arma::sp_mat& random, const arma::vec& response, const arma::vec& offset, const arma::vec& input, const std::string& curve, const int coordinate, const int curveStart, const Rcpp::List& descriptors, const Rcpp::List& relationships, const Rcpp::List& specifications, const arma::uvec& index, const arma::vec& trials, const double memoryMB, const int maxIters, const double scoreTol, const double stepTol, Rcpp::Nullable<Rcpp::NumericMatrix> coordinateMap);
+RcppExport SEXP _sommer_sommer_nonlinear_family_create(SEXP fixedSEXP, SEXP randomSEXP, SEXP responseSEXP, SEXP offsetSEXP, SEXP inputSEXP, SEXP curveSEXP, SEXP coordinateSEXP, SEXP curveStartSEXP, SEXP descriptorsSEXP, SEXP relationshipsSEXP, SEXP specificationsSEXP, SEXP indexSEXP, SEXP trialsSEXP, SEXP memoryMBSEXP, SEXP maxItersSEXP, SEXP scoreTolSEXP, SEXP stepTolSEXP, SEXP coordinateMapSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type fixed(fixedSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type random(randomSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type response(responseSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type offset(offsetSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const int >::type coordinate(coordinateSEXP);
+    Rcpp::traits::input_parameter< const int >::type curveStart(curveStartSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type descriptors(descriptorsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type relationships(relationshipsSEXP);
+    Rcpp::traits::input_parameter< const Rcpp::List& >::type specifications(specificationsSEXP);
+    Rcpp::traits::input_parameter< const arma::uvec& >::type index(indexSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type trials(trialsSEXP);
+    Rcpp::traits::input_parameter< const double >::type memoryMB(memoryMBSEXP);
+    Rcpp::traits::input_parameter< const int >::type maxIters(maxItersSEXP);
+    Rcpp::traits::input_parameter< const double >::type scoreTol(scoreTolSEXP);
+    Rcpp::traits::input_parameter< const double >::type stepTol(stepTolSEXP);
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericMatrix> >::type coordinateMap(coordinateMapSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_family_create(fixed, random, response, offset, input, curve, coordinate, curveStart, descriptors, relationships, specifications, index, trials, memoryMB, maxIters, scoreTol, stepTol, coordinateMap));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_curve_joint_eval
+arma::vec sommer_nonlinear_curve_joint_eval(const std::string& curve, const arma::vec& input, const arma::vec& parameters, const arma::mat& deviations);
+RcppExport SEXP _sommer_sommer_nonlinear_curve_joint_eval(SEXP curveSEXP, SEXP inputSEXP, SEXP parametersSEXP, SEXP deviationsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const std::string& >::type curve(curveSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type input(inputSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type deviations(deviationsSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_curve_joint_eval(curve, input, parameters, deviations));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_family_eval
+Rcpp::List sommer_nonlinear_family_eval(SEXP context, const arma::vec& parameters, const bool gradient);
+RcppExport SEXP _sommer_sommer_nonlinear_family_eval(SEXP contextSEXP, SEXP parametersSEXP, SEXP gradientSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const bool >::type gradient(gradientSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_family_eval(context, parameters, gradient));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sommer_nonlinear_family_conditional
+Rcpp::List sommer_nonlinear_family_conditional(SEXP context, const arma::vec& parameters, const arma::vec& mode);
+RcppExport SEXP _sommer_sommer_nonlinear_family_conditional(SEXP contextSEXP, SEXP parametersSEXP, SEXP modeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< SEXP >::type context(contextSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type parameters(parametersSEXP);
+    Rcpp::traits::input_parameter< const arma::vec& >::type mode(modeSEXP);
+    rcpp_result_gen = Rcpp::wrap(sommer_nonlinear_family_conditional(context, parameters, mode));
+    return rcpp_result_gen;
+END_RCPP
+}
 // mme_pcg_solve
 Rcpp::List mme_pcg_solve(const Rcpp::S4& design, const Rcpp::NumericVector& y, const int nFixed, const Rcpp::IntegerVector& termStart, const Rcpp::IntegerVector& termLevels, const Rcpp::List& AiI, const Rcpp::List& lambdaI, const Rcpp::List& residualCovStruct, const arma::vec& residualPar, const Rcpp::IntegerVector& residualBlock, const Rcpp::IntegerVector& residualIndex, const Rcpp::NumericVector& weights, const double tol, const int maxIter, const int denseFixedMax, const int maxResidualBlock, const Rcpp::NumericVector& start, const bool verbose);
 RcppExport SEXP _sommer_mme_pcg_solve(SEXP designSEXP, SEXP ySEXP, SEXP nFixedSEXP, SEXP termStartSEXP, SEXP termLevelsSEXP, SEXP AiISEXP, SEXP lambdaISEXP, SEXP residualCovStructSEXP, SEXP residualParSEXP, SEXP residualBlockSEXP, SEXP residualIndexSEXP, SEXP weightsSEXP, SEXP tolSEXP, SEXP maxIterSEXP, SEXP denseFixedMaxSEXP, SEXP maxResidualBlockSEXP, SEXP startSEXP, SEXP verboseSEXP) {
@@ -326,6 +800,29 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// amat_asv
+arma::mat amat_asv(const arma::mat& W);
+RcppExport SEXP _sommer_amat_asv(SEXP WSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type W(WSEXP);
+    rcpp_result_gen = Rcpp::wrap(amat_asv(W));
+    return rcpp_result_gen;
+END_RCPP
+}
+// amat_shrink
+Rcpp::List amat_shrink(const arma::mat& W, double normalization);
+RcppExport SEXP _sommer_amat_shrink(SEXP WSEXP, SEXP normalizationSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type W(WSEXP);
+    Rcpp::traits::input_parameter< double >::type normalization(normalizationSEXP);
+    rcpp_result_gen = Rcpp::wrap(amat_shrink(W, normalization));
+    return rcpp_result_gen;
+END_RCPP
+}
 // dmat
 arma::mat dmat(const arma::mat& Xo, const bool& nishio, double minMAF);
 RcppExport SEXP _sommer_dmat(SEXP XoSEXP, SEXP nishioSEXP, SEXP minMAFSEXP) {
@@ -336,6 +833,20 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const bool& >::type nishio(nishioSEXP);
     Rcpp::traits::input_parameter< double >::type minMAF(minMAFSEXP);
     rcpp_result_gen = Rcpp::wrap(dmat(Xo, nishio, minMAF));
+    return rcpp_result_gen;
+END_RCPP
+}
+// dmat_dosage
+arma::mat dmat_dosage(const arma::mat& X, bool nishio, double minMAF, double ploidy);
+RcppExport SEXP _sommer_dmat_dosage(SEXP XSEXP, SEXP nishioSEXP, SEXP minMAFSEXP, SEXP ploidySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< bool >::type nishio(nishioSEXP);
+    Rcpp::traits::input_parameter< double >::type minMAF(minMAFSEXP);
+    Rcpp::traits::input_parameter< double >::type ploidy(ploidySEXP);
+    rcpp_result_gen = Rcpp::wrap(dmat_dosage(X, nishio, minMAF, ploidy));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -362,6 +873,21 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const std::string& >::type type(typeSEXP);
     Rcpp::traits::input_parameter< double >::type minMAF(minMAFSEXP);
     rcpp_result_gen = Rcpp::wrap(emat_genotypes(Xo, nishio, type, minMAF));
+    return rcpp_result_gen;
+END_RCPP
+}
+// emat_dosage
+arma::mat emat_dosage(const arma::mat& X, bool nishio, const std::string& type, double minMAF, double ploidy);
+RcppExport SEXP _sommer_emat_dosage(SEXP XSEXP, SEXP nishioSEXP, SEXP typeSEXP, SEXP minMAFSEXP, SEXP ploidySEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
+    Rcpp::traits::input_parameter< bool >::type nishio(nishioSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type type(typeSEXP);
+    Rcpp::traits::input_parameter< double >::type minMAF(minMAFSEXP);
+    Rcpp::traits::input_parameter< double >::type ploidy(ploidySEXP);
+    rcpp_result_gen = Rcpp::wrap(emat_dosage(X, nishio, type, minMAF, ploidy));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -518,12 +1044,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // isIdentity_spmat
-bool isIdentity_spmat(const arma::sp_mat x);
+bool isIdentity_spmat(const arma::sp_mat& x);
 RcppExport SEXP _sommer_isIdentity_spmat(SEXP xSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::sp_mat >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const arma::sp_mat& >::type x(xSEXP);
     rcpp_result_gen = Rcpp::wrap(isIdentity_spmat(x));
     return rcpp_result_gen;
 END_RCPP
@@ -597,17 +1123,51 @@ static const R_CallMethodDef CallEntries[] = {
     {"_sommer_mme_conditional_solve_cpp", (DL_FUNC) &_sommer_mme_conditional_solve_cpp, 3},
     {"_sommer_evaluate_covstruct_cpp", (DL_FUNC) &_sommer_evaluate_covstruct_cpp, 2},
     {"_sommer_ai_reml_direct_sp2", (DL_FUNC) &_sommer_ai_reml_direct_sp2, 23},
+    {"_sommer_direct_mmes_vcov_factor_cpp", (DL_FUNC) &_sommer_direct_mmes_vcov_factor_cpp, 2},
+    {"_sommer_direct_mmes_vcov_solve_cpp", (DL_FUNC) &_sommer_direct_mmes_vcov_solve_cpp, 3},
     {"_sommer_fixed_design_basis_cpp", (DL_FUNC) &_sommer_fixed_design_basis_cpp, 1},
+    {"_sommer_sommer_laplace_glmm_eval", (DL_FUNC) &_sommer_sommer_laplace_glmm_eval, 13},
+    {"_sommer_sommer_laplace_objective_create", (DL_FUNC) &_sommer_sommer_laplace_objective_create, 16},
+    {"_sommer_sommer_laplace_objective_eval", (DL_FUNC) &_sommer_sommer_laplace_objective_eval, 5},
+    {"_sommer_sommer_laplace_objective_solve", (DL_FUNC) &_sommer_sommer_laplace_objective_solve, 2},
+    {"_sommer_sommer_glmm_family_eval", (DL_FUNC) &_sommer_sommer_glmm_family_eval, 7},
+    {"_sommer_sommer_glmm_residual_covariance", (DL_FUNC) &_sommer_sommer_glmm_residual_covariance, 2},
+    {"_sommer_sommer_multinomial_family_eval", (DL_FUNC) &_sommer_sommer_multinomial_family_eval, 4},
+    {"_sommer_sommer_multinomial_mode_create", (DL_FUNC) &_sommer_sommer_multinomial_mode_create, 9},
+    {"_sommer_sommer_multinomial_mode_eval", (DL_FUNC) &_sommer_sommer_multinomial_mode_eval, 5},
+    {"_sommer_sommer_multinomial_laplace_eval", (DL_FUNC) &_sommer_sommer_multinomial_laplace_eval, 9},
+    {"_sommer_sommer_multinomial_objective_create", (DL_FUNC) &_sommer_sommer_multinomial_objective_create, 11},
+    {"_sommer_sommer_multinomial_objective_eval", (DL_FUNC) &_sommer_sommer_multinomial_objective_eval, 5},
+    {"_sommer_sommer_multinomial_objective_solve", (DL_FUNC) &_sommer_sommer_multinomial_objective_solve, 2},
+    {"_sommer_sommer_glmm_path_plan", (DL_FUNC) &_sommer_sommer_glmm_path_plan, 7},
     {"_sommer_mme_gpu_runtime_status", (DL_FUNC) &_sommer_mme_gpu_runtime_status, 0},
     {"_sommer_post_mme_Cinverse_cpp", (DL_FUNC) &_sommer_post_mme_Cinverse_cpp, 2},
     {"_sommer_predict_mmes_vcov_cpp", (DL_FUNC) &_sommer_predict_mmes_vcov_cpp, 2},
     {"_sommer_mmes_vcov_factor_cpp", (DL_FUNC) &_sommer_mmes_vcov_factor_cpp, 1},
     {"_sommer_mmes_vcov_solve_cpp", (DL_FUNC) &_sommer_mmes_vcov_solve_cpp, 2},
+    {"_sommer_sommer_nonlinear_curve_eval", (DL_FUNC) &_sommer_sommer_nonlinear_curve_eval, 4},
+    {"_sommer_sommer_nonlinear_gaussian_create", (DL_FUNC) &_sommer_sommer_nonlinear_gaussian_create, 9},
+    {"_sommer_sommer_nonlinear_gaussian_eval", (DL_FUNC) &_sommer_sommer_nonlinear_gaussian_eval, 3},
+    {"_sommer_sommer_nonlinear_curve_derivatives", (DL_FUNC) &_sommer_sommer_nonlinear_curve_derivatives, 3},
+    {"_sommer_sommer_nonlinear_laplace_create", (DL_FUNC) &_sommer_sommer_nonlinear_laplace_create, 14},
+    {"_sommer_sommer_nonlinear_laplace_eval", (DL_FUNC) &_sommer_sommer_nonlinear_laplace_eval, 3},
+    {"_sommer_sommer_nonlinear_conditional_eval", (DL_FUNC) &_sommer_sommer_nonlinear_conditional_eval, 3},
+    {"_sommer_sommer_nonlinear_curve_random_eval", (DL_FUNC) &_sommer_sommer_nonlinear_curve_random_eval, 5},
+    {"_sommer_sommer_nonlinear_sparse_admission", (DL_FUNC) &_sommer_sommer_nonlinear_sparse_admission, 4},
+    {"_sommer_sommer_nonlinear_coordinate_map", (DL_FUNC) &_sommer_sommer_nonlinear_coordinate_map, 4},
+    {"_sommer_sommer_nonlinear_family_create", (DL_FUNC) &_sommer_sommer_nonlinear_family_create, 18},
+    {"_sommer_sommer_nonlinear_curve_joint_eval", (DL_FUNC) &_sommer_sommer_nonlinear_curve_joint_eval, 4},
+    {"_sommer_sommer_nonlinear_family_eval", (DL_FUNC) &_sommer_sommer_nonlinear_family_eval, 3},
+    {"_sommer_sommer_nonlinear_family_conditional", (DL_FUNC) &_sommer_sommer_nonlinear_family_conditional, 3},
     {"_sommer_mme_pcg_solve", (DL_FUNC) &_sommer_mme_pcg_solve, 18},
     {"_sommer_amat", (DL_FUNC) &_sommer_amat, 3},
+    {"_sommer_amat_asv", (DL_FUNC) &_sommer_amat_asv, 1},
+    {"_sommer_amat_shrink", (DL_FUNC) &_sommer_amat_shrink, 2},
     {"_sommer_dmat", (DL_FUNC) &_sommer_dmat, 3},
+    {"_sommer_dmat_dosage", (DL_FUNC) &_sommer_dmat_dosage, 4},
     {"_sommer_emat", (DL_FUNC) &_sommer_emat, 2},
     {"_sommer_emat_genotypes", (DL_FUNC) &_sommer_emat_genotypes, 4},
+    {"_sommer_emat_dosage", (DL_FUNC) &_sommer_emat_dosage, 5},
     {"_sommer_hmat", (DL_FUNC) &_sommer_hmat, 6},
     {"_sommer_scorecalc", (DL_FUNC) &_sommer_scorecalc, 7},
     {"_sommer_gwasForLoop", (DL_FUNC) &_sommer_gwasForLoop, 7},
