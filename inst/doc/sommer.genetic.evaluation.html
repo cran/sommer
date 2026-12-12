@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Genetic evaluation with known variance components in sommer</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-11-13</h3></div>
+<div class="date"><h3>2026-12-11</h3></div>
 </div>
 <div class="body">
 <pre><code class="language-r">library(sommer)
@@ -346,7 +346,7 @@ timeReml &lt;- system.time(
 </code></pre>
 <pre><code class="language-r">timeReml[[&quot;elapsed&quot;]]
 </code></pre>
-<pre><code>## [1] 0.126
+<pre><code>## [1] 0.129
 </code></pre>
 <p>The estimated covariance matrices are close to the simulated ones, given the
 size of the pilot data:</p>
@@ -394,7 +394,7 @@ timeEval &lt;- system.time(
 </code></pre>
 <pre><code class="language-r">timeEval[[&quot;elapsed&quot;]]
 </code></pre>
-<pre><code>## [1] 0.176
+<pre><code>## [1] 0.169
 </code></pre>
 <pre><code class="language-r">ebv
 </code></pre>
@@ -427,10 +427,10 @@ generation 6, are added automatically and receive pedigree-based predictions.</p
 ## [1] TRUE
 ## 
 ## $setupSeconds
-## [1] 0.05755408
+## [1] 0.05728275
 ## 
 ## $solveSeconds
-## [1] 0.05144283
+## [1] 0.0463145
 </code></pre>
 <pre><code class="language-r">plot(log10(ebv$pcg$history), type=&quot;l&quot;, xlab=&quot;PCG iteration&quot;,
      ylab=&quot;log10 relative residual&quot;)

@@ -143,7 +143,7 @@ section.footnotes::before {
 <div class="frontmatter">
 <div class="title"><h1>Model specification in sommer</h1></div>
 <div class="author"><h2>sommer development team</h2></div>
-<div class="date"><h3>2026-11-13</h3></div>
+<div class="date"><h3>2026-12-11</h3></div>
 </div>
 <div class="body">
 <h1 id="purpose">Purpose</h1>
@@ -395,6 +395,40 @@ the established Gaussian engines and retain their numerical controls and
 variance-component output. For example,
 <code>representation=list(fixedRank=&quot;drop&quot;)</code> permits a reduced fixed-effect basis
 when the ordinary fixed design is rank deficient.</p>
+<h2 id="shared-fitted-model-fields">Shared fitted-model fields</h2>
+<p>Every fitted <code>mmes()</code> model has the same documented fields, including fields
+that do not apply to its model or were not computed. Those fields contain
+<code>NULL</code>. Existing empty matrices and <code>NA</code> values remain unchanged.</p>
+<ul>
+<li>Model and controls: <code>call</code>, <code>method</code>, <code>control</code>, <code>executionPlan</code>, <code>engine</code>,
+<code>fixedFormula</code>, <code>randomFormula</code>, <code>residualFormula</code>, <code>family</code>, <code>contrasts</code>.</li>
+<li>Effects and observations: <code>b</code>, <code>u</code>, <code>bu</code>, <code>uList</code>, <code>randomMode</code>,
+<code>groupParameters</code>, <code>fitted.values</code>, <code>linear.predictors</code>, <code>residuals</code>, <code>y</code>,
+<code>offset</code>, <code>priorWeights</code>, <code>data</code>, <code>dataOriginal</code>, <code>obsInfo</code>, <code>fixedDesign</code>,
+<code>randomDesign</code>, <code>randomMetadata</code>, <code>randomRelationships</code>, <code>predictionSettings</code>,
+<code>Dtable</code>, <code>partitions</code>, <code>partitionsX</code>.</li>
+<li>Fit statistics: <code>nobs</code>, <code>npar</code>, <code>llik</code>, <code>AIC</code>, <code>BIC</code>, <code>deviance</code>,
+<code>dispersion</code>, <code>REML</code>, <code>likelihoodMethod</code>, <code>convergence</code>, <code>monitor</code>.</li>
+<li>Covariance and uncertainty: <code>theta</code>, <code>covPar</code>, <code>covParNative</code>,
+<code>covParCovariance</code>, <code>covStruct</code>, <code>vcParams</code>, <code>theta_se</code>, <code>InfMat</code>, <code>Ci</code>,
+<code>Ci_11</code>, <code>Cchol</code>, <code>VarU</code>, <code>uPevList</code>, <code>toBoundary</code>, <code>remlOmissions</code>.</li>
+<li>Nonlinear and family details: <code>nonlinear</code>, <code>nonlinearParameters</code>,
+<code>nonlinearCoordinates</code>, <code>nonlinearRandom</code>, <code>nonlinearInference</code>,
+<code>specification</code>, <code>familyParameters</code>, <code>familySpecifications</code>,
+<code>zeroCoefficients</code>, <code>thresholds</code>, <code>category.probabilities</code>.</li>
+<li>Diagnostics: <code>optimizer</code>, <code>engineDiagnostics</code>, <code>pqlMonitor</code>, <code>pqlConverged</code>,
+<code>laplaceDiagnostics</code>, <code>nonlinearDiagnostics</code>, <code>specificationDiagnostics</code>.</li>
+</ul>
+<p>Additional engine-specific fields may still appear. Field shapes and meanings
+depend on the model: <code>llik</code> may be an iteration history, and PQL does not
+provide a marginal likelihood. Information-criterion parameter counts remain
+specific to each fitting route. <code>b</code> and <code>u</code> retain route-specific shapes;
+specification-model random modes are also flattened into <code>u</code>, while nonlinear
+curve parameters are reported separately. <code>fitted.values</code> can hold an internal categorical
+representation, and categorical response residuals are not stored eagerly.
+Use <code>coef()</code>, <code>fitted()</code>, <code>residuals()</code>, and <code>predict()</code> for model-aware
+results. The contract applies to fitted models, not setup or known-covariance
+solve results.</p>
 <p>The method defaults are
 <code>mmes_method(objective=&quot;reml&quot;, integration=&quot;auto&quot;, approximation=&quot;auto&quot;)</code>.
 Gaussian linear mixed models therefore retain REML by default. For generalized

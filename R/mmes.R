@@ -1521,6 +1521,7 @@
   res$y <- yvar
   res$partitionsX <- partitionsX
   res$covStruct <- covStruct
+  res$residualLayout <- list(block=residualBlock, index=localIndex, W=W, weighted=useH)
   res$vcParams <- vcParams
   res$REML <- REML
   res$engineControl <- engineControl
@@ -1586,6 +1587,7 @@
   }else{
     res$covParNative <- get(".covparams_mmes_se", mode="function")(res)
   }
+  res$monitorNative <- .covparams_monitor_native(res)
   finishThreads(res, threadScope, verbose)
 }
 

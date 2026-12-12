@@ -1,7 +1,7 @@
 Package: sommer
 Type: Package
 Title: Solving Mixed Model Equations in R
-Version: 4.5.27
+Version: 4.5.32
 Date: 2026-11-11
 Authors@R: c(
     person("Giovanny","Covarrubias-Pazaran", email="cova_ruber@live.com.mx", role=c("aut","cre"),
@@ -23,15 +23,14 @@ SystemRequirements: METIS graph partitioning library (optional; enables
         cuSOLVER (optional; enables GPU kernels on Linux through
         SOMMER_CUDA_HOME; the GPU libraries are loaded dynamically at
         run time and are not needed to build the package)
-Suggests: RcppArmadillo, flexiblas, RhpcBLASctl, parallelly, rmarkdown,
-        knitr, plyr, parallel, orthopolynom, RSpectra, lattice, emmeans
-        (>= 1.4), estimability, testthat (>= 3.0.0), rrBLUP, litedown
+Suggests: flexiblas, RhpcBLASctl, parallelly, rmarkdown, knitr,
+        litedown, orthopolynom, RcppArmadillo, testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 RoxygenNote: 7.3.2
 NeedsCompilation: yes
-Packaged: 2026-11-14 00:14:53 UTC; giovannycovarrubias
+Packaged: 2026-12-11 19:26:12 UTC; giovannycovarrubias
 Author: Giovanny Covarrubias-Pazaran [aut, cre] (ORCID:
     <https://orcid.org/0000-0002-7194-3837>)
 Repository: CRAN
-Date/Publication: 2026-11-14 09:10:08 UTC
+Date/Publication: 2026-12-12 16:00:02 UTC
